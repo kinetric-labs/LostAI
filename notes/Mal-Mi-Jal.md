@@ -44,6 +44,12 @@
 
 ## 진행 중
 
+- [ ] (팀 요청 11-28) 팀 도메인 `lostai.kinetriclabs.com`으로 옮기기 + 옛 Railway 주소 리다이렉트 (브랜치 Mal-Mi-Jal/custom-domain, 작업 폴더 `D:\Claude\LostAI-domain` = git worktree)
+  - [x] 코드: `server/app.py` `redirect_to_canonical_host` — `CANONICAL_HOST`가 있을 때만, `*.up.railway.app` → https 대표 주소 같은 경로·쿼리로 308, 대표 주소의 http(`X-Forwarded-Proto: http`)도 308, `/health` 제외, 그 밖 주소(localhost·터널)는 그대로
+  - [x] 시험 `tests/test_canonical_redirect.py` 12개 → 전체 151 통과 + SIGALRM 19 (기준선 같음). 일부러 넣은 버그 4개(/health도 넘김 → 1 실패, 301 → 5 실패, 대표 주소 말고 다 넘김 → 4 실패, 포트·대소문자 안 맞춤 → 1 실패) 다 잡음
+  - [x] `server/deploy/RAILWAY.md` 4절: Custom Domain·DNS·Google 설정·변수·확인 순서
+  - [ ] 대시보드 (사람): Custom Domain + DNS → Google 원본·리퍼러·승인된 도메인 → 새 주소에서 로그인·Picker 확인 → 머지 뒤 `CANONICAL_HOST` → curl 확인 → README 링크
+
 - [ ] (Google 앱 게시에 필요) 개인정보처리방침 페이지 `web/public/privacy.html` (시작: 11-21 밤, 브랜치 Mal-Mi-Jal/privacy-page, 작업 폴더 `D:\Claude\LostAI-privacy` = git worktree, 커밋 `ebc1d47`, PR gitgutgit/LostAI#60 OPEN 11-21)
   - 왜: GCP 앱 게시에 앱 이름·지원 이메일·홈페이지 URL·개인정보처리방침 URL이 필요. 같은 Railway 도메인에 두면 승인된 도메인 하나로 끝
   - 초안 작성 끝 (코드로 확인한 사실만: 카메라·음성 서버로 안 감, 토큰 메모리에만, 회의 기록 `results/events_*.jsonl` 보관 기간 없음 + 요청 시 삭제, `drive.file`+이메일+OpenID, LIVE면 Anthropic에 발화·이름·문서 일부, Linear는 연결된 경우만, 문의 = GitHub 이슈, Limited Use 문장, 영어 요약)

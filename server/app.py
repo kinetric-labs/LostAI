@@ -82,6 +82,39 @@ async def load_google_source() -> None:
 
 app = FastAPI(title="meeting-agent", lifespan=lifespan)
 
+
+# ---------------------------------------------------------------- 대표 주소로 보내기
+# 배포 주소를 팀 도메인(예: lostai.kinetriclabs.com)으로 옮긴 뒤에도 옛 Railway 주소(*.up.railway.app)로
+# 들어오는 사람이 있어서, 그 요청을 대표 주소의 같은 경로로 넘긴다. CANONICAL_HOST가 비어 있으면 아무것도 안 한다
+# (각자 PC·터널은 그대로). 308은 POST도 POST 그대로 넘긴다. /health는 Railway 상태 확인이라 넘기지 않는다.
+# WebSocket(/ws)은 이 미들웨어를 거치지 않지만, 화면이 대표 주소로 넘어간 뒤 같은 주소로 열기 때문에 괜찮다.
+
+_REDIRECT_FROM_SUFFIX = ".up.railway.app"
+
+
+def canonical_redirect_url(host: str, forwarded_proto: str, path: str, url) -> str | None:
+    """넘겨야 하면 새 주소, 아니면 None. 요청마다 환경 변수를 읽는다(Railway 변수만 바꿔 켜고 끄기, 테스트)."""
+    canonical = os.getenv("CANONICAL_HOST", "").strip().lower()
+    if not canonical or path == "/health":
+        return None
+    host = host.split(":")[0].strip().lower()
+    old_address = host.endswith(_REDIRECT_FROM_SUFFIX)
+    plain_http = host == canonical and forwarded_proto.split(",")[0].strip().lower() == "http"
+    if not (old_address or plain_http):
+        return None
+    return str(url.replace(scheme="https", netloc=canonical))
+
+
+@app.middleware("http")
+async def redirect_to_canonical_host(request, call_next):
+    target = canonical_redirect_url(request.headers.get("host", ""),
+                                    request.headers.get("x-forwarded-proto", ""),
+                                    request.url.path, request.url)
+    if target:
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(target, status_code=308)
+    return await call_next(request)
+
 from server.sync.source_api import router as source_router  # noqa: E402  문서 고르기·새로 만들기
 
 app.include_router(source_router)
