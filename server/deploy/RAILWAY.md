@@ -31,6 +31,18 @@
 - 배포 로그에 `원본 문서 불러옴: 시트 N행, 문서 섹션 M개` (못 읽으면 경고 후 `SEED=sprint`)
 - 화면 접속 → 입장 → 🎙 → 말 → 원본 Sheet/Doc 반영
 
+## 4. 팀 도메인으로 옮기기 (`lostai.kinetriclabs.com`)
+
+1. 서비스 **Settings → Networking → + Custom Domain** → `lostai.kinetriclabs.com` 입력 → Railway가 보여 주는 **CNAME**(이름 `lostai`, 값 `….up.railway.app`)과, 있으면 확인용 **TXT**를 도메인 DNS에 넣는다. Cloudflare면 처음엔 프록시를 끈 **DNS only**로 (인증서 발급이 꼬이지 않게). 초록 체크가 뜨면 HTTPS 인증서는 Railway가 자동 발급
+2. **Google 설정에 새 주소 추가 (빼먹으면 새 주소에서 Google 로그인·Picker가 안 됨).** 옛 주소는 리다이렉트를 확인할 때까지 지우지 않는다
+   - OAuth 클라이언트 → 승인된 JavaScript 원본: `https://lostai.kinetriclabs.com`
+   - Picker API 키 → 웹사이트 제한: `https://lostai.kinetriclabs.com/*`
+   - OAuth 동의 화면 → 승인된 도메인 `kinetriclabs.com`, 홈페이지·개인정보처리방침 URL을 새 주소로
+3. 새 주소로 들어가 입장 → Google 로그인 → Picker까지 확인
+4. 변수 `CANONICAL_HOST=lostai.kinetriclabs.com` → 옛 주소(`*.up.railway.app`)로 온 요청은 같은 경로의 `https://lostai.kinetriclabs.com`으로 **308**, 새 주소의 http 요청도 https로 308 (`server/app.py` `redirect_to_canonical_host`). `/health`는 넘기지 않음. 변수를 비우면 꺼짐
+5. 확인: `curl -sI https://lostai-production.up.railway.app/api/state` → `308` + `location: https://lostai.kinetriclabs.com/api/state` / `curl -s https://lostai-production.up.railway.app/health` → 200 그대로
+6. README(영·한)의 데모 링크를 새 주소로
+
 ## 주의
 
 - 재배포·중지 때 서버가 종료 신호를 받으면 회의 중 변경을 원본에서 되돌린다 (`server/app.py` `restore_on_shutdown`). 확실히 하려면 **재배포 전에 화면에서 리셋**.
