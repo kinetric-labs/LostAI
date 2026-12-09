@@ -1,0 +1,27 @@
+# 이 리포의 GitHub 이슈를 팀 Jira 판(스페이스 KE)에 옮겨 싣는다.
+# 동작은 kinetric-labs/.github 의 재사용 워크플로에 있고, 이 파일은 이벤트만 잇는다.
+# 이슈를 열면 카드가 생기고, 닫으면 완료로, 다시 열면 할 일로 간다. Jira 에 손으로 카드를 만들지 않는다.
+# 필요한 것: 리포 비밀값 JIRA_API_TOKEN(팀 계정 토큰).
+# 수동 실행: count 는 카드와 이슈 수를 세어 실행 기록에 찍고, backfill 은 열린 이슈의 빠진 카드를 채운다.
+name: Jira sync
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "count: 카드 수 점검, backfill: 열린 이슈의 빠진 카드 채우기"
+        type: choice
+        options: [count, backfill]
+        default: count
+
+jobs:
+  sync:
+    permissions:
+      issues: read
+    uses: kinetric-labs/.github/.github/workflows/jira-sync.yml@main
+    with:
+      mode: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'event' }}
+    secrets:
+      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
