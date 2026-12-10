@@ -61,6 +61,7 @@
 - [ ] (P0) 데모 기획(120초 판)과 이 리포 P0, P1, P2 대조
 
 ## 다른 영역 관련
+- [ ] 루트 `.github/workflows/jira.yml`(2026-12-09): 이슈와 PR 을 팀 Jira 판(KE)에 옮겨 싣는 워크플로 추가, 루트라 팀장 승인 필요. 병합 전 리포 비밀값 `JIRA_API_TOKEN` 필요 → gitgutgit (상태: PR 대기)
 - [ ] `server/app.py` join_step: 입장 3회 실패 때 participant.rejected 이벤트를 내지 않음(계약에는 있음). 1인 리허설 시험의 알려진 빈칸 → Mal-Mi-Jal (상태: 미전달)
 - [ ] `server/model/seeds/sprint.json` 또는 `server/agent/editor.py`: MOCK 기본 op `add_note`가 binding `notes` 섹션을 찾는데 sprint 시드에 그 섹션이 없어 매번 `change.failed` → gitgutgit(시드), 77SONNY77(에디터) (상태: 미전달)
 - [x] `web/src/App.tsx`: 개발 서버(StrictMode)에서 fixture 재생이 두 번 돌던 것, 한 번만 시작하게 고침(내 서브 파트) → Mal-Mi-Jal에게 알림 필요
