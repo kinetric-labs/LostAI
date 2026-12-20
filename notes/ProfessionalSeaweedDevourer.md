@@ -1,7 +1,7 @@
 # Note: 주현 (ProfessionalSeaweedDevourer), 기능 서브, 서버 UI 서브
 
-> 마지막 업데이트: 2026-11-09 14:10
-> 한 줄 상태: 🟢 진행 중: 입장 화면과 입장 뒤 회의 화면이 모두 창 전체를 차지하는 렌더 v0.4 무대가 됐다(벽 밖 조작 띠 없음). 서버 상태 대 화면 27/27 유지
+> 마지막 업데이트: 2026-12-08 22:05
+> 한 줄 상태: 🟡 #44(회의 끝 결과 화면)를 실패 시험으로 재현한 draft PR. 이벤트 이름(`meeting.closed`, 계약 변경)은 팀장 판정 대기
 > 실행: `uv run pytest -q`, `uv run python -m server.replay fixtures/sample_sprint.jsonl`, 모드: MOCK
 
 ## 현재 목표
@@ -23,6 +23,9 @@
 | 실서버 WS 발화 6줄 | applied 1, reverted 1, failed 1, 변경 없음 3 | 없음 | 11-09 10:25, MOCK | `results/events_main_1109_102520.jsonl` |
 
 ## 진행 중
+- [ ] [기능] (P1) #44 회의 끝 발화가 결과 화면을 띄운다: 먼저 실패 시험으로 재현 (시작: 12-08 22:00, 브랜치 `ProfessionalSeaweedDevourer/meeting-end-test`)
+  - [x] `tests/test_meeting_end.py`: 끝내는 말 4개는 `xfail(strict=True)`(지금 이벤트는 utterance.final, agent.progress, agent.routed, agent.progress 뿐), 끝을 이야기하는 말 4개는 이벤트를 안 내야 함(통과). 전체 174 passed, 4 xfailed, MOCK
+  - [ ] 다음: 계약에 회의 끝 이벤트 추가(팀장 승인), `server/agent/` 에 끝내는 말 규칙, `web/src/views/wall/live.ts` 가 s9 결과 화면을 만들기
 - [ ] [기능] (P2, Eric 13:36 허가) 표결 발동 조건과 프롬프트 기능별 분리 (시작: 13:36, 브랜치 `ProfessionalSeaweedDevourer/vote-trigger`)
   - 의도와 검증: 진짜 목표 = 시연에서 고르기 질문이나 '투표하죠'를 말하면 선택지 붙은 질문 카드가 뜨고 표가 맞는 질문에 쌓인다. 판단 밖 검증 = 프롬프트를 안 읽은 작성자의 블라인드 시나리오 14개 x 3회 LIVE, 문턱 39/42 이상과 카드 선택지 2~4개 100%. 기준선(main, LIVE) 30/42, 실사용 11:56 선택지 0개 카드 1건
   - [x] `server/agent/vote_trigger.py`: 한 표, 맨 부르기(부르는 말과 군말을 빼면 남는 게 없음), 주제 붙은 부르기, 고르기 질문 판정을 한 곳에. 파이프라인, MOCK 라우터, MOCK 에디터가 같이 씀
