@@ -3,6 +3,7 @@
 // author: ProfessionalSeaweedDevourer
 import type { RoomView } from "../../core/reducer";
 import type { Change, Conflict, Doc, MeetingEvent, Sheet } from "../../core/types";
+import { agentErrorText } from "../../lib/agentError";
 import { changeHeadline } from "../../lib/changeText";
 import { isMeetingEnd } from "../../lib/meetingEnd";
 import type { CardA, CardB, CellKey, CellVal, Chip, DocRow, DocTab, Person, Rich, SlotState, Utter, WallState } from "./types";
@@ -349,6 +350,9 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
           foot: rating ? NEXT[t.top] : "Next: objection check." } };
   } else if (lastAgent?.type === "ask.answered") {
     cardB = { flap: "ASK", msg: { kind: "headline", big: [str(lastAgent.payload.answer)], bigCls: "b28 clamp3" } };
+  } else if (stage === "failed") { // Mal-Mi-Jal: AI 호출이 실패해도 LISTENING만 떠 있어 말이 무시된 것처럼 보였다
+    const why = agentErrorText(str(lastAgent!.payload.error));
+    cardB = { flap: "MISSED", msg: { kind: "headline", big: [why.title], bigCls: "b28 clamp3", sub: [why.next], subTop: 4 } };
   } else if (lastAgent?.type === "change.failed") {
     cardB = { flap: "MISSED", msg: { kind: "headline", big: ["Could not write that"], sub: [str((lastAgent.payload as Change).error)], subTop: 4 } };
   } else if (q) {

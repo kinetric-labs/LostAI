@@ -21,9 +21,12 @@ function judge(label: string, v: RoomView) {
   const voting = w.cardB?.take === "count";
   const question = !!w.cardA;
   const paused = w.cardB?.flap === "PAUSED";
+  const last = v.events.at(-1);
+  const missed = last?.type === "agent.progress" && last.payload.stage === "failed";
   const rules: [string, boolean, boolean][] = [
     ["vote light <=> countdown card", s.base === "vote", voting],
     ["conflict light <=> question card (not voting, not paused)", s.base === "paused" && s.conflict, question && !voting && !paused],
+    ["failed line => MISSED card", missed && s.base === "listening", missed && s.base === "listening" && w.cardB?.flap === "MISSED"],
     ["pause light <=> PAUSED card", s.base === "paused" && !s.conflict, paused],
   ];
   for (const [rule, a, b] of rules) if (a !== b) { fail++; console.log(`MISMATCH ${label}: ${rule} (light ${s.base}/${s.conflict}, cards A=${question} B=${w.cardB?.flap})`); }
@@ -48,6 +51,9 @@ const steps: [any, any, boolean][] = [
   [e(107, "change.applied", { targets: [], ops: [{ op: "resolve_conflict", conflict: "cf1", resolution: "5 days" }] }), done, false],
   [e(108, "agent.progress", { stage: "routing" }), done, false],
   [e(109, "agent.progress", { stage: "done" }), done, true],
+  [e(110, "utterance.final", { speaker: "Mina", text: "SSO를 5일로 바꿔줘" }, { utt_id: "u110" }), done, false],
+  [e(111, "agent.progress", { stage: "failed", error: "Error code: 401 - invalid x-api-key" }, { utt_id: "u110" }), done, false],
+  [e(112, "agent.progress", { stage: "routing" }), done, false],
 ];
 const acc: any[] = [...ev];
 for (const [event, state, pausedCmd] of steps) {

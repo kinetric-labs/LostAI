@@ -4,6 +4,7 @@
 // author: Mal-Mi-Jal
 import { isMeetingEnd } from "../src/lib/meetingEnd";
 import { normalizeTranscript, ticketKeys } from "../src/capture/normalize";
+import { agentErrorText } from "../src/lib/agentError";
 import { initialView, reduceMessage } from "../src/core/reducer";
 
 let fail = 0, n = 0;
@@ -33,6 +34,13 @@ for (const t of ["참석자는 사백이십삼 명이에요", "작업 12 개 남
   check(t, normalizeTranscript(t, many), t); // 번호가 아닌 말은 그대로
 for (const [t, want] of [["페이사이삼이 급해요", "PAY-423이 급해요"], ["민지 사이삼 맡아", "민지 PAY-423 맡아"], ["오늘 사이삼 끝냈어요", "오늘 PAY-423 끝냈어요"], ["유아이 이십사 추정 3", "UI-24 추정 3"], ["이십사번 티켓 완료", "UI-24번 티켓 완료"], ["티켓 423 완료", "티켓 PAY-423 완료"], ["pay 423 완료", "PAY-423 완료"], ["PAY사이삼을 완료로", "PAY-423을 완료로"], ["PAY-423 완료", "PAY-423 완료"], ["페이 423 개발 시작", "PAY-423 개발 시작"], ["사이삼 건은 완료", "PAY-423 건은 완료"], ["PAY 일정 바꿔", "PAY 일정 바꿔"], ["API 423 오류", "API 423 오류"], ["423 오류", "423 오류"], ["사용자 423 명", "사용자 423 명"], ["가격은 1,423원", "가격은 1,423원"], ["버전 4.23", "버전 4.23"], ["십이 월에 출시", "십이 월에 출시"], ["민지 317 맡아", "민지 MAP-317 맡아"], ["삼일칠 담당은 한서", "MAP-317 담당은 한서"], ["페이 423, 추정 3", "PAY-423, 추정 3"], ["한서 423 줄 고침", "한서 423 줄 고침"], ["24 시간 안에", "24 시간 안에"], ["오늘 이사이 가요", "오늘 이사이 가요"], ["사백이십삼 페이지 문서", "사백이십삼 페이지 문서"], ["  공백  두 칸  ", "  공백  두 칸  "]])
   check(t, normalizeTranscript(t, many), want);
+
+// 처리 실패 안내: 이유마다 할 일이 다르고, 영어 오류 원문은 화면에 안 나온다
+for (const [err, want] of [["Error code: 401 - {'message': 'invalid x-api-key'}", "AI 키"], ["Error code: 400 - Your credit balance is too low", "한도"],
+  ["Error code: 529 - overloaded", "붐벼요"], ["Request timed out.", "응답이"], ["Connection error.", "응답이"], ["되돌릴 변경이 없어요", "되돌릴 변경이 없어요"], ["'NoneType' object", "서버 로그"]]) {
+  const t = agentErrorText(err);
+  check(err, t.next.includes(want) && !/x-api-key|NoneType|overloaded/.test(t.title + t.next), true);
+}
 
 // 같은 칸을 두 번 바꾸고 뒤의 것을 되돌리면 앞의 변경이 다시 그 칸의 출처다 (서버 tests/test_revert_order.py와 같은 규칙)
 const ch = (id: string, ts: number, before: number, after: number, status: string) => ({ change_id: id, applied_ts: ts, status, targets: ["b/r/n"], approvals: [], diff: [{ kind: "cell", anchor: "b/r/n", before, after }] });
