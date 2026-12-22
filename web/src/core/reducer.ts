@@ -50,11 +50,23 @@ function applyEntry(s: DocState, d: DiffEntry, forward: boolean) {
   }
 }
 
-function applyChange(state: DocState, ch: Change, forward: boolean): DocState {
+/** 앵커를 마지막으로 바꾼, 되돌리지 않은 변경. 서버 server/ops/changes.py _last_live 와 같은 규칙. */
+function lastLive(changes: Record<string, Change>, anchor: string): Change | undefined {
+  let last: Change | undefined;
+  for (const c of Object.values(changes)) {
+    if ((c.status === "applied" || c.status === "approved") && c.targets.includes(anchor) && (c.applied_ts ?? 0) >= (last?.applied_ts ?? 0)) last = c;
+  }
+  return last;
+}
+
+function applyChange(state: DocState, ch: Change, forward: boolean, changes: Record<string, Change>): DocState {
   const s = clone(state);
   const diff = forward ? ch.diff : [...ch.diff].reverse();
   diff.forEach((d) => applyEntry(s, d, forward));
-  ch.targets.forEach((a) => { if (forward) s.provenance[a] = ch.change_id; else delete s.provenance[a]; });
+  ch.targets.forEach((a) => {
+    const owner = forward ? ch : lastLive(changes, a);
+    if (owner) s.provenance[a] = owner.change_id; else delete s.provenance[a];
+  });
   return s;
 }
 
@@ -63,8 +75,8 @@ export function reduceEvent(v: RoomView, ev: MeetingEvent): RoomView {
   if (ev.type.startsWith("change.")) {
     const ch = ev.payload as Change;
     next.changes = { ...v.changes, [ch.change_id]: ch };
-    if (next.state && ev.type === "change.applied") next.state = applyChange(next.state, ch, true);
-    if (next.state && ev.type === "change.reverted" && ch.diff.length) next.state = applyChange(next.state, ch, false);
+    if (next.state && ev.type === "change.applied") next.state = applyChange(next.state, ch, true, next.changes);
+    if (next.state && ev.type === "change.reverted" && ch.diff.length) next.state = applyChange(next.state, ch, false, next.changes);
   }
   if (ev.type === "participant.verified") next.participants = { ...v.participants, [ev.payload.name]: { verified: true } };
   if (ev.type === "participant.left") { // gitgutgit 11-09: 나간 사람은 참석자 목록에서 뺀다 (예전엔 남아 있어서 유령이 됐다)

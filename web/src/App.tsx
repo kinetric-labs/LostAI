@@ -23,17 +23,12 @@ const devProbe = import.meta.env.DEV && params.has("joinprobe");
 export function App() {
   const [joined, setJoined] = useState(!!fixture);
   const [me, setMe] = useState<string | undefined>(devAs ?? undefined);
+  const [joinMsg, setJoinMsg] = useState(""); // 입장 화면으로 되돌아온 이유
 
   useEffect(() => {
     if (!fixture || fixtureStarted) return;
     fixtureStarted = true;
     fetch("/fixtures/seed_sprint.json").then((r) => r.json()).then((seed) => playFixture(fixture, seed));
-  }, []);
-
-  const onJoined = useCallback((name: string, token: string) => {
-    connect(token);
-    setMe(name);
-    setJoined(true);
   }, []);
 
   const onLeave = useCallback(() => { // gitgutgit 11-09: 회의 나가기 → 입장 화면으로
@@ -43,6 +38,13 @@ export function App() {
     setJoined(false);
   }, []);
 
+  const onJoined = useCallback((name: string, token: string) => {
+    setJoinMsg("");
+    connect(token, () => { onLeave(); setJoinMsg("입장 정보가 만료됐어요. 다시 입장해 주세요."); });
+    setMe(name);
+    setJoined(true);
+  }, [onLeave]);
+
   useEffect(() => {
     if (!devAs || fixture || devJoinStarted) return;
     devJoinStarted = true;
@@ -51,6 +53,6 @@ export function App() {
   }, [onJoined]);
 
   if (devProbe) return <JoinProbe />;
-  if (!joined) return <JoinView onJoined={onJoined} />;
+  if (!joined) return <JoinView onJoined={onJoined} notice={joinMsg} />;
   return ui === "canvas" ? <CanvasView /> : <LiveWallView me={me} onLeave={onLeave} />;
 }

@@ -4,10 +4,11 @@
 // 임시 채팅: Enter 또는 발화 줄을 누르면 그 자리가 입력칸이 되고, 친 줄은 마이크 발화와 같은 utterance.final로 간다.
 // 손 신호(엄지, 손가락 표결, T자)는 서버로 보낸다(기본 모드).
 // author: ProfessionalSeaweedDevourer
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRoom } from "../../core/store";
 import { getToken, send } from "../../core/ws";
-import { startStt } from "../../capture/stt";
+import { startStt, sttEnded, sttStatusText } from "../../capture/stt";
+import { normalizeTranscript, ticketKeys } from "../../capture/normalize";
 import { LangToggle } from "../../components/LangToggle";
 import { useGesture } from "../../capture/gestures/useGesture"; // hs: 제스처 커스텀 훅
 import { changeHeadline } from "../../lib/changeText";
@@ -122,13 +123,31 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
     setTabSeen((s) => ({ ...s, ...(docTab ? { [docTab]: lastSeq } : {}), [key]: lastSeq })); // 떠나는 탭도 지금까지 본 것으로
     setPickedTab(key);
   };
+  // Mal-Mi-Jal: 마이크·연결 문제 안내. 듣지 못하는데 Listening으로 보이거나, 보내지 못한 말이 조용히 사라지지 않게.
+  const [warn, setWarn] = useState("");
+  useEffect(() => { if (!warn) return; const t = setTimeout(() => setWarn(""), 8000); return () => clearTimeout(t); }, [warn]);
+  const lost = (text: string) => setWarn(`연결이 끊겨 "${text.length > 40 ? `${text.slice(0, 39)}…` : text}"를 보내지 못했어요. 다시 연결되면 한 번 더 말해 주세요.`);
+  const keys = useRef(new Map<string, string[]>()); // 받아쓰기 보정용 보드 티켓 키 ("페이사이삼" → PAY-423)
+  keys.current = useMemo(() => ticketKeys(v.state), [v.state]);
+  const startMic = () => {
+    let ended = false; // 권한 거부, 미지원 → 마이크 표시를 켜지 않는다
+    const stop = startStt({
+      normalize: (t) => normalizeTranscript(t, keys.current),
+      onLost: lost,
+      onStatus: (s) => {
+        if (s.kind !== "listening" && s.kind !== "off") setWarn(`🎙 ${sttStatusText(s)}`);
+        if (sttEnded(s)) { ended = true; stopMic.current = null; setMic(false); }
+      },
+    });
+    if (!ended) { stopMic.current = stop; setMic(true); }
+  };
   const toggleMic = () => {
     if (stopMic.current) { stopMic.current(); stopMic.current = null; setMic(false); }
-    else { stopMic.current = startStt(); setMic(true); }
+    else startMic();
   };
   useEffect(() => () => stopMic.current?.(), []);
   // gitgutgit: 언어를 바꾸면 켜져 있는 마이크를 그 언어로 다시 켠다
-  const onLang = () => { if (stopMic.current) { stopMic.current(); stopMic.current = startStt(); } };
+  const onLang = () => { if (stopMic.current) { stopMic.current(); startMic(); } };
 
   // hs: 제스처 커스텀 훅 — 버튼으로 활성화, Thumb_Down 3초로 끄기
   // gitgutgit: 표결이 열려 있으면 Gesture 버튼과 관계없이 카메라를 켜고 손가락 수만 표로 보낸다(확대·포인터 끔).
@@ -175,6 +194,10 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
     : w.cardB.take ? { key: `take ${voteSeq}`, go: () => setHideTakeUpTo(voteSeq) }
     : band ? { key: `q ${qKey}`, go: () => setHiddenQ(qKey) } : null;
 
+  // 안내는 한 상자에 줄줄이 (따로 띄우면 같은 자리에 겹쳐 앞의 것이 안 보인다)
+  const notices = [...new Set([newMsg, v.notice, !v.connected && "서버 연결이 끊겼어요. 다시 연결하는 중이에요. 지금 하는 말은 기록되지 않아요.",
+    warn, camErr && (gesture || voteOpen) && `📷 ${camErr}`].filter((t): t is string => !!t))];
+
   return (
     <FitStage overlay={<>
       {/* hs: 투표 카운트다운 중에는 수동 닫기 버튼만, 결과 화면은 자동 카운트다운 */}
@@ -183,10 +206,8 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
       {isClosed && <button id="back-normal" onClick={() => setHideCloseUpTo(closeSeq)} title="끝 화면을 접고 회의 화면으로">✕ 회의 화면으로</button>}
       {isClosed && getToken() && <button id="new-meeting" onClick={() => setNewOpen(true)} disabled={newOpen} title="회의 내용을 지우고 기본 문서로 새 회의 (모든 참석자)">🆕 새 회의 시작</button>}
       {newOpen && <NewMeetingDialog onClose={() => setNewOpen(false)} onDone={setNewMsg} />}
-      {newMsg && <div id="notice">{newMsg}</div>}
       {minutes && <Minutes onClose={() => setMinutes(false)} />}
-      {v.notice && <div id="notice">{v.notice}</div>}
-      {camErr && (gesture || voteOpen) && <div id="notice">📷 {camErr}</div>}
+      {notices.length > 0 && <div id="notice">{notices.map((t) => <div key={t}>{t}</div>)}</div>}
       {/* ep: Google Sheet, Doc 바로가기 + 테스트 대본 선택(임시). 무대(1920x1080) 배치는 건드리지 않게 창 왼쪽 아래 층에 둔다. 문서가 바뀌면(제목) 다시 받는다 */}
       <div id="wall-tools"><DocLinks refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} /><DocPicker /><LangToggle onChange={onLang} /><TestSeedPicker /><DemoPlayer refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} />{onLeave && <button id="leave-meeting" onClick={() => { if (confirm("회의에서 나갈까요?")) onLeave(); }} title="참석자 목록에서 빠지고 입장 화면으로">🚪 회의 나가기</button>}</div>
     </>}>
@@ -194,7 +215,7 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
         live={{ mic, onMic: toggleMic, gesture, onGesture: () => setGesture(!gesture), connected: v.connected, status: <Moai v={v} mic={mic} size={56} word={false} />, onDocTab, typing, onType: () => setTyping(true), onTypeEnd: () => setTyping(false), // hs: gesture 토글 전달
           mode, hint: import.meta.env.DEV ? "Ines: line speaks as Ines.  /up /down /1 /2 /t for hands" : undefined,
           // 개발 서버: 'Ines: 줄'은 Ines로, '/2'는 손 신호로(1인 시험, puppets.ts). 운영 빌드는 내 발화만.
-          onSay: (text) => { if (import.meta.env.DEV) sayAs(text, me ?? "").catch(() => {}); else send({ kind: "utterance.final", payload: { text } }); } }} />
+          onSay: (text) => { if (import.meta.env.DEV) sayAs(text, me ?? "").catch(() => lost(text)); else if (!send({ kind: "utterance.final", payload: { text } })) lost(text); } }} />
     </FitStage>
   );
 }

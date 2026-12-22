@@ -10,12 +10,16 @@ export type SttStatus =
   | { kind: "unsupported" }   // 브라우저에 Web Speech 없음 (Chrome/Edge 사용)
   | { kind: "insecure" }      // http(로컬 아님) → 마이크 못 엶
   | { kind: "denied" }        // 마이크 권한 거부
-  | { kind: "error"; code: string };
+  | { kind: "error"; code: string; stopped?: boolean }; // stopped: 다시 시도하지 않고 멈춤
+
+/** 마이크가 더 듣지 않는 상태인가 (화면의 마이크 표시를 끈다). */
+export const sttEnded = (s: SttStatus) => s.kind === "denied" || s.kind === "unsupported" || s.kind === "insecure" || (s.kind === "error" && !!s.stopped);
 
 export interface SttOptions {
   lang?: string;
   onStatus?: (s: SttStatus) => void;
   onInterim?: (text: string) => void; // 화면에 "듣는 중…" 미리보기용
+  onLost?: (text: string) => void; // 서버 연결이 끊겨 보내지 못한 말
   normalize?: (text: string) => string; // 받아쓰기 보정 (예: "페이사이삼" → "PAY-423", capture/normalize.ts)
 }
 
@@ -81,7 +85,7 @@ export function startStt(opts: SttOptions = {}): () => void {
 
   const sendFinal = (text: string) => {
     const t = fix(text).trim();
-    if (t) send({ kind: "utterance.final", payload: { text: t } });
+    if (t && !send({ kind: "utterance.final", payload: { text: t } })) opts.onLost?.(t);
   };
   const clearEarly = () => { if (early) { window.clearTimeout(early.timer); early = null; } };
   const fireEarly = () => {
@@ -153,7 +157,7 @@ export function startStt(opts: SttOptions = {}): () => void {
     fireEarly(); // final 없이 끊긴 말(11-09 실측에서 한 문장 잃어버림)은 지금까지 들은 걸로 보낸다
     committed = ""; // 새 세션: 이어지는 글 없음
     if (stopped) return;
-    if (failures >= MAX_FAILURES) { stopped = true; status({ kind: "error", code: `${failures}번 연속 실패, 🎙 다시 켜 주세요` }); return; }
+    if (failures >= MAX_FAILURES) { stopped = true; status({ kind: "error", code: `${failures}번 연속 실패, 마이크를 다시 켜 주세요`, stopped: true }); return; }
     // Chrome은 조용하면(또는 약 1분마다) 끊는다 → 바로 다시. 오류 뒤에는 0.5·1·2·4초로 늦춘다(무한 재시작 방지).
     const delay = failures ? 500 * 2 ** (failures - 1) : 0;
     retry = window.setTimeout(() => { try { rec.start(); } catch { /* 이미 시작됨 */ } }, delay);

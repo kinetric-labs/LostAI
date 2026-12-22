@@ -4,6 +4,7 @@
 import type { RoomView } from "../../core/reducer";
 import type { Change, Conflict, Doc, MeetingEvent, Sheet } from "../../core/types";
 import { changeHeadline } from "../../lib/changeText";
+import { isMeetingEnd } from "../../lib/meetingEnd";
 import type { CardA, CardB, CellKey, CellVal, Chip, DocRow, DocTab, Person, Rich, SlotState, Utter, WallState } from "./types";
 
 /** 시트 열 이름 → 벽의 7칸. 한국어, 영어 이름을 모두 받는다. */
@@ -27,14 +28,13 @@ const str = (x: unknown) => (x === null || x === undefined ? "" : String(x));
 const RATING: Record<number, string> = { 3: "Good", 2: "Okay", 1: "No" };
 const isRatingCard = (c?: Conflict) => !c || c.positions.length < 2 || c.positions.some((p) => /^(반대|no)$/i.test(p.says.trim()));
 const RATING_PROMPT = "👍 Thumb Up = approve, 👎 Thumb Down = reject. Or say \"good\" or \"bad\" (찬성 · 반대)."; // hs: 엄지 찬반 투표
-/** 회의를 끝내는 말과 다시 여는 말. 마지막 확정 발화 기준으로 CLOSED 끝 화면을 띄운다. */
-const CLOSE_RE = /(회의(를|는)?\s*(종료|마치|마무리|끝내|끝냅|끝)|회의\s*끝|오늘(은)?\s*여기까지|\bend (the )?meeting\b|\blet'?s (wrap|close)( it)? up\b|\bthat'?s a wrap\b|\bmeeting (is )?(over|closed)\b)/i;
+/** 다시 여는 말. 마지막 '회의 끝' 발화(lib/meetingEnd.ts) 뒤에 이 말이 없으면 CLOSED 끝 화면을 띄운다. */
 const REOPEN_RE = /(회의\s*(계속|재개|다시)|다시\s*시작|\b(reopen|resume) the meeting\b)/i;
 
 /** 마지막 '회의 끝' 발화의 seq (다시 연 말이 뒤에 있으면 -1). 끝 화면을 접을 때 기준. */
 export function lastCloseSeq(v: RoomView): number {
   const finals = v.events.filter((e) => e.type === "utterance.final");
-  const closeEv = [...finals].reverse().find((e) => CLOSE_RE.test(str(e.payload.text)));
+  const closeEv = [...finals].reverse().find((e) => isMeetingEnd(str(e.payload.text)));
   if (!closeEv || finals.some((e) => e.seq > closeEv.seq && REOPEN_RE.test(str(e.payload.text)))) return -1;
   return closeEv.seq;
 }

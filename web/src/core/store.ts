@@ -11,6 +11,13 @@ export function dispatch(msg: ServerMessage) {
   listeners.forEach((l) => l());
 }
 
+/** 연결이 끊김 → 화면에 Offline. 다시 붙으면 서버 스냅샷이 connected를 true로 돌린다 (reducer). */
+export function markOffline() {
+  if (!view.connected) return;
+  view = { ...view, connected: false };
+  listeners.forEach((l) => l());
+}
+
 export function resetView() {
   view = initialView;
   listeners.forEach((l) => l());
