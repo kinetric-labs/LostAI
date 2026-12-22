@@ -244,6 +244,12 @@ def _cancel_empty_reset() -> None:
         _empty_task.cancel()
 
 
+def _meeting_used(room) -> bool:
+    """들어왔다 나간 것 말고 남은 게 있나. 문서 변경이 0개여도 말이 남아 있으면 다음 사람에게 앞 회의록이 보인다."""
+    return bool(room.changes.changes) or any(
+        not e.type.startswith(("participant.", "sync.", "room.")) for e in room.events)
+
+
 async def _reset_when_empty(room) -> None:
     global _empty_resetting
     from server.sync import source_api
@@ -253,7 +259,7 @@ async def _reset_when_empty(room) -> None:
             return
         if not source_api.switching():  # 누가 문서를 바꾸는 중이면 끝난 뒤 다시 본다
             break
-    if not room.changes.changes and source_api.at_default():
+    if not _meeting_used(room) and source_api.at_default():
         return  # 이미 기본 문서의 빈 회의 → 할 일 없음 (Google에 쓸데없이 다시 쓰지 않는다)
     _empty_resetting = True
     try:
