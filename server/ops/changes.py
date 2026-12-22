@@ -40,6 +40,57 @@ class Change(BaseModel):
     applied_ts: float | None = None
 
 
+class Order:
+    """행·항목의 원래 차례. 지운 것도 자리를 남겨 두어, 어떤 순서로 되돌려도 제자리를 찾는다."""
+
+    def __init__(self) -> None:
+        self.ids: dict[str, list[str]] = {}   # "board" 또는 "notes/s_risk" → ID (지운 것 포함)
+        self.gone: set[str] = set()           # 지운 것의 앵커
+
+    @staticmethod
+    def _split(anchor: str) -> tuple[str, str]:
+        parent, _, id_ = anchor.rpartition("/")
+        return parent, id_
+
+    def _live(self, parent: str) -> list[str]:
+        return [i for i in self.ids[parent] if f"{parent}/{i}" not in self.gone]
+
+    def applied(self, before: DocState, diff: list[dict[str, Any]]) -> None:
+        for d in diff:
+            if d["kind"] not in ("row", "item") or (d["before"] is None) == (d["after"] is None):
+                continue
+            parent, id_ = self._split(d["anchor"])
+            if parent not in self.ids:  # 처음 바뀌는 곳: 바뀌기 전 차례부터
+                self.ids[parent] = _ids_in(before, parent)
+            if d["after"] is None:
+                self.gone.add(d["anchor"])
+                continue
+            ids, live = self.ids[parent], self._live(parent)
+            i = d["index"]
+            ids.insert(len(ids) if i >= len(live) else ids.index(live[i - 1]) + 1 if i else 0, id_)
+
+    def reverted(self, diff: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """되돌릴 때 쓸 diff. 지운 것이 돌아갈 index를 지금 남아 있는 것 기준으로 다시 센다."""
+        out = copy.deepcopy(diff)
+        for d in reversed(out):
+            if d["kind"] not in ("row", "item") or (d["before"] is None) == (d["after"] is None):
+                continue
+            if d["before"] is None:
+                self.gone.add(d["anchor"])
+                continue
+            parent, id_ = self._split(d["anchor"])
+            self.gone.discard(d["anchor"])
+            d["index"] = self._live(parent).index(id_)
+        return out
+
+
+def _ids_in(state: DocState, parent: str) -> list[str]:
+    key, _, section_id = parent.partition("/")
+    if not section_id:
+        return [r.row_id for r in state.sheet(key).rows]
+    return next(([i.item_id for i in s.items] for s in state.doc(key).sections if s.section_id == section_id), [])
+
+
 Emit = Callable[[str, str, dict[str, Any], dict[str, Any]], Awaitable[None]]
 # emit(type, actor, refs, payload)
 
@@ -54,6 +105,7 @@ class ChangeManager:
         self.delay_sec = delay_sec
         self.changes: dict[str, Change] = {}
         self._timers: dict[str, asyncio.Task] = {}
+        self._order = Order()
 
     # ---- 생성 ----
     async def propose(self, ops: list[dict[str, Any]], requested_by: str, utt_id: str | None = None,
@@ -103,6 +155,7 @@ class ChangeManager:
             await self._emit("change.failed", ch)
             return
         ch.diff, ch.targets, ch.status = diff, anchors_of(diff), "applied"
+        self._order.applied(snapshot, diff)
         ch.applied_ts = self.now()
         ch.latency_ms["apply"] = int((self.now() - t0) * 1000)
         for a in ch.targets:
@@ -143,20 +196,30 @@ class ChangeManager:
         # 이 변경이 새로 만든 행, 구역 안을 이후 변경이 고쳤으면 그것부터 되돌려야 한다
         if self._dependents(ch):
             return "이 변경에 딸린 이후 변경을 먼저 되돌려 주세요"
-        snapshot = copy.deepcopy(self.state)
+        snapshot, order = copy.deepcopy(self.state), copy.deepcopy(self._order)
         try:
-            revert_diff(self.state, ch.diff)
+            diff = order.reverted(ch.diff)
+            revert_diff(self.state, diff)
         except Exception as e:  # 되돌리기가 반쯤 끝난 상태를 남기지 않는다
             # 반영도 의존 검사도 통과한 뒤의 실패라 엔진 상태 불일치(버그) 신호다
             log.exception("revert_diff failed change=%s", change_id)
             self.state.__dict__.update(snapshot.__dict__)
             return f"되돌릴 수 없어요 ({type(e).__name__}: {e})"
-        for a in ch.targets:
-            self.state.provenance.pop(a, None)
-        ch.status = "reverted"
+        ch.diff, ch.status, self._order = diff, "reverted", order  # 화면과 Google도 이 diff의 index로 되돌린다
+        for a in ch.targets:  # 그 칸을 바꾼, 아직 살아 있는 이전 변경이 다시 주인이다 (비워 두면 더 옛 변경이 순서를 건너뛰고 되돌려진다)
+            prev = self._last_live(a)
+            if prev is None:
+                self.state.provenance.pop(a, None)
+            else:
+                self.state.provenance[a] = prev.change_id
         ch.approvals.append({"by": by, "via": via, "ts": self.now(), "action": "revert"})
         await self._emit("change.reverted", ch)
         return None
+
+    def _last_live(self, anchor: str) -> Change | None:
+        """anchor를 마지막으로 바꾼, 되돌리지 않은 변경. web/src/core/reducer.ts applyChange와 같은 규칙."""
+        live = [c for c in self.changes.values() if c.status in ("applied", "approved") and anchor in c.targets]
+        return max(reversed(live), key=lambda c: c.applied_ts or 0.0, default=None)
 
     def _dependents(self, ch: Change) -> list[Change]:
         """ch가 새로 만든 앵커(diff before가 None인 행, 구역) 아래를 고친, ch보다 나중의 살아 있는 변경.
