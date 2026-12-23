@@ -27,13 +27,17 @@ async def route(text: str, transcript: list[dict[str, str]]) -> RouteLabel:
 
     resp = await llm.client().messages.create(
         model=llm.ROUTER_MODEL,
-        max_tokens=256,
+        # haiku-5-5는 답하기 전에 생각하는 것이 기본이고 그 분량도 max_tokens에 든다. 256이면 생각만 하다 끊겨 route를 못 부른다
+        max_tokens=1024,
+        output_config={"effort": "low"},
         system=[{"type": "text", "text": ROUTER_SYSTEM, "cache_control": {"type": "ephemeral"}}],
         tools=[ROUTE_TOOL],
         tool_choice={"type": "auto"},
         messages=[{"role": "user", "content": f"Recent transcript:\n{llm.transcript_text(transcript[-6:])}\n\nLATEST: {text}"}],
     )
-    for block in resp.content:
-        if block.type == "tool_use" and block.name == "route":
-            return block.input.get("label", "ignore")
-    return "ignore"
+    if resp.stop_reason == "tool_use":
+        for block in resp.content:
+            if block.type == "tool_use" and block.name == "route":
+                return block.input["label"]
+    # 답을 못 받은 것을 ignore로 치면 분명한 요청도 잡담처럼 조용히 버려진다 → 실패로 남긴다 (발화 워커가 stage failed를 보낸다)
+    raise RuntimeError(f"말을 분류하지 못했어요. 다시 말해 주세요 ({resp.stop_reason})")
