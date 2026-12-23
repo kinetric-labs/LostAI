@@ -853,6 +853,23 @@ def test_one_of_two_leaves_keeps_meeting(g, default_google, fast_empty):
     run_meeting(steps)
 
 
+def test_talk_without_edits_is_cleared_too(g, default_google, fast_empty):
+    """말만 하고 문서는 하나도 안 바뀐 회의(잡담, AI 실패)도 모두 나가면 비운다. 다음 사람에게 앞 회의록이 보이지 않게."""
+    async def steps(room):
+        tab = await enter(room, "Ines")
+        await room.submit_utterance("Ines", "점심 뭐 먹지")
+        await room.utterance_queue.join()
+        assert not room.changes.changes
+        before = doc_view(g["server"]["doc"]["DA"])
+        leave(fast_empty, room, tab)
+        await settle(fast_empty)
+        assert not [e for e in room.events if e.type.startswith(("utterance.", "agent."))]
+        assert doc_view(g["server"]["doc"]["DA"]) == before  # 기본 원본은 그대로
+        return room
+
+    assert not no_sync_failed(run_meeting(steps))
+
+
 def test_empty_default_meeting_is_left_alone(g, default_google, fast_empty):
     """이미 기본 원본의 빈 회의면 아무것도 안 한다 (들어왔다 나가기만 해도 Google에 다시 쓰지 않게)."""
     async def steps(room):
