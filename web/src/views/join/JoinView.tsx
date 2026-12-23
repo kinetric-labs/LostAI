@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { engine } from "../../capture/gestures/engine";
 import { MIN_CONFIDENCE } from "../../capture/gestures/modes";
+import { mediaErrorText } from "../../lib/mediaError";
 import { FitStage } from "../wall/FitStage";
 import { MoaiWordmark } from "../brand/Moai";
 import "./join.css";
@@ -22,13 +23,30 @@ const GESTURE_INFO: Record<string, { emoji: string; ko: string }> = {
 
 const STEP_TIMEOUT_MS = 10000; // hs: 단계별 10초 제한시간
 
-export function JoinView({ onJoined }: { onJoined: (name: string, token: string) => void }) {
+async function post(path: string, body: object) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+/** 카메라 + 마이크(회의 때 쓸 권한을 미리 받음). 마이크가 없거나 막혀도 입장은 카메라만으로 된다. */
+async function openCamera(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("no mediaDevices"), { name: "SecurityError" });
+  try { return await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); }
+  catch { return navigator.mediaDevices.getUserMedia({ video: true }); }
+}
+
+export function JoinView({ onJoined, notice = "" }: { onJoined: (name: string, token: string) => void; notice?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [name, setName] = useState("");
   const [ch, setCh] = useState<{ challenge_id: string; gestures: string[] } | null>(null);
   const [step, setStep] = useState(0);
   const [hold, setHold] = useState(0);
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState(notice);
+  const [starting, setStarting] = useState(false); // 카메라·모델 준비 중 (두 번 눌러도 한 번만)
+  const alive = useRef(true);
+  const joined = useRef(onJoined); // 구독 효과가 부모 렌더마다 다시 돌면 그사이 온 단계 응답을 버리게 된다 → ref로
+  joined.current = onJoined;
   const [manual, setManual] = useState(false);
   const [timeLeft, setTimeLeft] = useState(STEP_TIMEOUT_MS); // hs: 남은 시간
   const busy = useRef(false);
@@ -48,50 +66,81 @@ export function JoinView({ onJoined }: { onJoined: (name: string, token: string)
         clearInterval(timerRef.current);
         setMsg("⏱️ 시간 초과! 다시 시도해 주세요.");
         setCh(null); // hs: 챌린지 리셋
-        engine.stop();
+        stopCamera();
       }
     }, 50);
   }
 
+  function stopCamera() {
+    clearInterval(timerRef.current);
+    engine.stop();
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }
+
   async function begin() {
+    if (starting) return;
+    setStarting(true);
     setMsg(""); // hs: 메시지 초기화
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    streamRef.current = stream; // hs: 스트림 저장 (unmount 시 정리)
-    video.current!.srcObject = stream;
-    await video.current!.play();
-    const r = await (await fetch("/api/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) })).json();
-    setCh(r);
-    setStep(0);
-    engine.mode = "join";
-    await engine.start(video.current!);
-    startTimer(); // hs: 첫 단계 타이머 시작
+    setCh(null);
+    stopCamera(); // 다시 시도: 앞의 카메라·엔진을 끄고 시작 (안 끄면 입장 뒤에도 카메라가 켜져 있다)
+    let why = mediaErrorText; // 어디서 실패했는지에 따라 안내가 다르다
+    try {
+      const stream = await openCamera();
+      if (!alive.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+      streamRef.current = stream; // hs: 스트림 저장 (unmount 시 정리)
+      video.current!.srcObject = stream;
+      await video.current!.play();
+      if (!alive.current) { stopCamera(); return; }
+      why = () => "손 인식 모델을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.";
+      engine.mode = "join";
+      await engine.start(video.current!);
+      if (!alive.current) { stopCamera(); return; }
+      why = () => "서버에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.";
+      const r = await post("/api/join", { name: name.trim() }); // 준비가 끝난 뒤 발급 → 60초 제한을 모델 받는 데 쓰지 않는다
+      if (!alive.current) { stopCamera(); return; }
+      setStep(0);
+      setCh(r);
+      startTimer(); // hs: 첫 단계 타이머 시작
+    } catch (e) {
+      stopCamera();
+      if (alive.current) setMsg(why(e));
+    } finally {
+      setStarting(false);
+    }
   }
 
   useEffect(() => {
     if (!ch) return;
-    return engine.subscribe(async (f) => {
+    let active = true; // 단계가 넘어갔거나, 시간이 지났거나, 화면을 떠난 뒤에 온 응답은 버린다 (타이머가 다시 돌지 않게)
+    const off = engine.subscribe(async (f) => {
       const expected = ch.gestures[step];
       setHold(f.gesture === expected ? f.hold_ms : 0);
       if (busy.current || f.gesture !== expected || f.hold_ms < STEP_HOLD_MS || f.confidence < MIN_CONFIDENCE) return;
       busy.current = true;
-      const r = await (await fetch(`/api/join/${ch.challenge_id}/step`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gesture: f.gesture, confidence: f.confidence, hold_ms: f.hold_ms }),
-      })).json();
-      busy.current = false;
+      let r;
+      try {
+        r = await post(`/api/join/${ch.challenge_id}/step`, { gesture: f.gesture, confidence: f.confidence, hold_ms: f.hold_ms });
+      } catch {
+        if (active) setMsg("서버에 연결하지 못했어요. 손동작을 그대로 유지해 주세요.");
+        await new Promise((ok) => setTimeout(ok, 1000)); // 프레임마다 다시 보내지 않게
+        return;
+      } finally {
+        busy.current = false;
+      }
+      if (!active) return;
       if (r.status === "next") { setStep(r.step); startTimer(); } // hs: 다음 단계 타이머 리셋
-      else if (r.status === "pass") { clearInterval(timerRef.current); engine.mode = "default"; onJoined(name, r.token); } // hs: 통과 시 타이머 정리
+      else if (r.status === "pass") { clearInterval(timerRef.current); engine.mode = "default"; joined.current(name.trim(), r.token); } // hs: 통과 시 타이머 정리
       else if (r.status === "manual") setManual(true);
       else if (r.status === "expired") setMsg("시간이 지났어요. 다시 시도해 주세요.");
     });
-  }, [ch, step, name, onJoined]);
+    return () => { active = false; off(); };
+  }, [ch, step, name]);
 
   // hs: 컴포넌트 언마운트 시 타이머 + 엔진 + 카메라 스트림 정리
-  useEffect(() => () => {
-    clearInterval(timerRef.current);
-    engine.stop();
-    streamRef.current?.getTracks().forEach(t => t.stop());
-    streamRef.current = null;
+  useEffect(() => {
+    alive.current = true; // 개발 서버의 StrictMode는 정리 뒤 다시 실행한다
+    return () => { alive.current = false; stopCamera(); };
   }, []);
 
   async function manualJoin() {
@@ -128,8 +177,8 @@ export function JoinView({ onJoined }: { onJoined: (name: string, token: string)
           <div className="jcard">
             <label htmlFor="jname">Name</label>
             <input id="jname" placeholder="이름" value={name} autoFocus
-              onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name) begin(); }} />
-            <button className="jgo" disabled={!name} onClick={begin}>카메라 켜고 시작</button>
+              onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && name.trim()) begin(); }} />
+            <button className="jgo" disabled={!name.trim() || starting} onClick={begin}>{starting ? "준비 중…" : "카메라 켜고 시작"}</button>
             {/* hs: 시간 초과 등 메시지 표시 */}
             {msg && <p className="jmsg">{msg}</p>}
           </div>

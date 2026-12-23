@@ -44,6 +44,6 @@ export function parseLine(line: string, me: string): { who: string | null; msg: 
 
 export async function sayAs(line: string, me: string): Promise<void> {
   const { who, msg } = parseLine(line, me);
-  if (!who) { send(msg); return; }
+  if (!who) { if (!send(msg)) throw new Error("offline"); return; }
   (await puppet(who, me)).send(JSON.stringify(msg));
 }
