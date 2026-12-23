@@ -192,7 +192,11 @@ def revert_diff(state: DocState, diff: list[dict[str, Any]]) -> None:
             if before is None:
                 state.conflicts = [c for c in state.conflicts if c.conflict_id != parts[1]]
             else:
-                state.conflicts[d["index"]] = Conflict.model_validate(before)
+                # 자리(index)가 아니라 ID로 찾는다: 앞의 질문이 되돌려져 빠졌으면 자리가 당겨져 있다
+                i = next((i for i, c in enumerate(state.conflicts) if c.conflict_id == parts[1]), None)
+                if i is None:
+                    raise OpError(f"conflict not found: {parts[1]}")
+                state.conflicts[i] = Conflict.model_validate(before)
 
 
 def anchors_of(diff: list[dict[str, Any]]) -> list[str]:

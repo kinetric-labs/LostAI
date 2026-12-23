@@ -14,6 +14,10 @@ from server.model.docs import DocState, load_seed
 from server.ops.changes import Change, ChangeManager
 
 RECENT_EVENTS_ON_CONNECT = 500
+# 접속 스냅샷: 최근 500개보다 오래된 것도 이 종류는 보낸다. 회의록 줄 번호(L1부터), 표결 결과, 참석 여부를 화면이 전체 이벤트로 계산한다.
+# 개수가 가장 많은 말하는 중(interim)과 진행 단계는 오래되면 화면이 쓰지 않으므로 뺀다.
+KEEP_ON_CONNECT = {"utterance.final", "vote.opened", "vote.cast", "vote.closed", "change.applied", "change.reverted",
+                   "participant.joined", "participant.verified", "participant.left"}
 
 log = logging.getLogger(__name__)
 
@@ -117,7 +121,8 @@ class Room:
             "room_id": self.room_id,
             "state": self.state.model_dump(),
             "changes": [c.model_dump() for c in self.changes.changes.values()],
-            "events": [e.model_dump() for e in self.events[-RECENT_EVENTS_ON_CONNECT:]],
+            "events": [e.model_dump() for i, e in enumerate(self.events)
+                       if i >= len(self.events) - RECENT_EVENTS_ON_CONNECT or e.type in KEEP_ON_CONNECT],
             "participants": self.participants,
             "paused": self.paused,
         }
