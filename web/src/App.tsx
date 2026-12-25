@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { connect, leave } from "./core/ws";
 import { resetView } from "./core/store";
 import { playFixture } from "./core/fixtures";
+import { MeetingUsage, tell } from "./lib/usage";
 import { JoinView } from "./views/join/JoinView";
 import { JoinProbe } from "./views/join/JoinProbe";
 import { CanvasView } from "./views/canvas/CanvasView";
@@ -31,6 +32,8 @@ export function App() {
     fetch("/fixtures/seed_sprint.json").then((r) => r.json()).then((seed) => playFixture(fixture, seed));
   }, []);
 
+  useEffect(() => { if (!fixture && !devProbe) tell("visit"); }, []);
+
   const onLeave = useCallback(() => { // gitgutgit 11-09: 회의 나가기 → 입장 화면으로
     leave();
     resetView();
@@ -54,5 +57,8 @@ export function App() {
 
   if (devProbe) return <JoinProbe />;
   if (!joined) return <JoinView onJoined={onJoined} notice={joinMsg} />;
-  return ui === "canvas" ? <CanvasView /> : <LiveWallView me={me} onLeave={onLeave} />;
+  return <>
+    {!fixture && <MeetingUsage />}
+    {ui === "canvas" ? <CanvasView /> : <LiveWallView me={me} onLeave={onLeave} />}
+  </>;
 }

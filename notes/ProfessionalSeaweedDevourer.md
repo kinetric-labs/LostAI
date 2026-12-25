@@ -1,7 +1,7 @@
 # Note: 주현 (ProfessionalSeaweedDevourer), 기능 서브, 서버 UI 서브
 
-> 마지막 업데이트: 2026-11-09 14:10
-> 한 줄 상태: 🟢 진행 중: 입장 화면과 입장 뒤 회의 화면이 모두 창 전체를 차지하는 렌더 v0.4 무대가 됐다(벽 밖 조작 띠 없음). 서버 상태 대 화면 27/27 유지
+> 마지막 업데이트: 2026-12-25 23:06
+> 한 줄 상태: 🟢 진행 중: 이용자 수 세기 PR 77 이 리뷰를 기다린다(받는 쪽 홈페이지는 12-25 22:58 배포됨). 아래 11-09 항목은 해커톤 당일 기록
 > 실행: `uv run pytest -q`, `uv run python -m server.replay fixtures/sample_sprint.jsonl`, 모드: MOCK
 
 ## 현재 목표
@@ -23,6 +23,10 @@
 | 실서버 WS 발화 6줄 | applied 1, reverted 1, failed 1, 변경 없음 3 | 없음 | 11-09 10:25, MOCK | `results/events_main_1109_102520.jsonl` |
 
 ## 진행 중
+- [ ] [서버 UI] (P2) 이용자 수 세기: 화면을 엶, 회의에 들어옴, 회의를 끝냄을 팀 홈페이지에 알림 (시작: 12-25 22:55, 브랜치 `ProfessionalSeaweedDevourer/usage-signal`). 받는 쪽(홈페이지 PR 23)은 배포됨
+  - [x] `web/src/lib/usage.ts`, `web/src/App.tsx` 연결. 대표 주소에서만 보냄. 끝 = 끝내는 말, 또는 말이 오간 회의에서 나가거나 탭을 닫음
+  - [x] 확인: `web/scripts/usage_check.ts` 10/10, 운영 주소를 이 컴퓨터로 돌린 Chrome 에서 받는 쪽 기록까지 19/19 (MOCK)
+  - [ ] 병합 뒤 배포 서버에서 실제로 한 번 들어갔다 나와 홈페이지에 세 단계가 잡히는지
 - [ ] [기능] (P2, Eric 13:36 허가) 표결 발동 조건과 프롬프트 기능별 분리 (시작: 13:36, 브랜치 `ProfessionalSeaweedDevourer/vote-trigger`)
   - 의도와 검증: 진짜 목표 = 시연에서 고르기 질문이나 '투표하죠'를 말하면 선택지 붙은 질문 카드가 뜨고 표가 맞는 질문에 쌓인다. 판단 밖 검증 = 프롬프트를 안 읽은 작성자의 블라인드 시나리오 14개 x 3회 LIVE, 문턱 39/42 이상과 카드 선택지 2~4개 100%. 기준선(main, LIVE) 30/42, 실사용 11:56 선택지 0개 카드 1건
   - [x] `server/agent/vote_trigger.py`: 한 표, 맨 부르기(부르는 말과 군말을 빼면 남는 게 없음), 주제 붙은 부르기, 고르기 질문 판정을 한 곳에. 파이프라인, MOCK 라우터, MOCK 에디터가 같이 씀
