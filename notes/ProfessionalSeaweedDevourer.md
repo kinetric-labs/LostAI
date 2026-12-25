@@ -1,7 +1,7 @@
 # Note: 주현 (ProfessionalSeaweedDevourer), 기능 서브, 서버 UI 서브
 
-> 마지막 업데이트: 2026-12-25 23:04
-> 한 줄 상태: 🟡 막힘: 이용자 수 세기를 붙였고, 받는 쪽인 홈페이지 PR 이 먼저 병합되기를 기다린다. 아래 11-09 항목은 해커톤 당일 기록
+> 마지막 업데이트: 2026-12-25 23:06
+> 한 줄 상태: 🟢 진행 중: 이용자 수 세기 PR 77 이 리뷰를 기다린다(받는 쪽 홈페이지는 12-25 22:58 배포됨). 아래 11-09 항목은 해커톤 당일 기록
 > 실행: `uv run pytest -q`, `uv run python -m server.replay fixtures/sample_sprint.jsonl`, 모드: MOCK
 
 ## 현재 목표
@@ -23,7 +23,7 @@
 | 실서버 WS 발화 6줄 | applied 1, reverted 1, failed 1, 변경 없음 3 | 없음 | 11-09 10:25, MOCK | `results/events_main_1109_102520.jsonl` |
 
 ## 진행 중
-- [!] [서버 UI] (P2) 이용자 수 세기: 화면을 엶, 회의에 들어옴, 회의를 끝냄을 팀 홈페이지에 알림 (시작: 12-25 22:55, 브랜치 `ProfessionalSeaweedDevourer/usage-signal`). 사유: 홈페이지 PR 23 이 먼저 병합되어야 함
+- [ ] [서버 UI] (P2) 이용자 수 세기: 화면을 엶, 회의에 들어옴, 회의를 끝냄을 팀 홈페이지에 알림 (시작: 12-25 22:55, 브랜치 `ProfessionalSeaweedDevourer/usage-signal`). 받는 쪽(홈페이지 PR 23)은 배포됨
   - [x] `web/src/lib/usage.ts`, `web/src/App.tsx` 연결. 대표 주소에서만 보냄. 끝 = 끝내는 말, 또는 말이 오간 회의에서 나가거나 탭을 닫음
   - [x] 확인: `web/scripts/usage_check.ts` 10/10, 운영 주소를 이 컴퓨터로 돌린 Chrome 에서 받는 쪽 기록까지 19/19 (MOCK)
   - [ ] 병합 뒤 배포 서버에서 실제로 한 번 들어갔다 나와 홈페이지에 세 단계가 잡히는지
