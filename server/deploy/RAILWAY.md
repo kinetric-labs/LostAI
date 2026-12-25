@@ -42,6 +42,7 @@
 4. 변수 `CANONICAL_HOST=lostai.kinetriclabs.com` → 옛 주소(`*.up.railway.app`)로 온 요청은 같은 경로의 `https://lostai.kinetriclabs.com`으로 **308**, 새 주소의 http 요청도 https로 308 (`server/app.py` `redirect_to_canonical_host`). `/health`는 넘기지 않음. 변수를 비우면 꺼짐
 5. 확인: `curl -sI https://lostai-production.up.railway.app/api/state` → `308` + `location: https://lostai.kinetriclabs.com/api/state` / `curl -s https://lostai-production.up.railway.app/health` → 200 그대로
 6. README(영·한)의 데모 링크를 새 주소로
+7. 이용자 수 세기가 새 주소를 알게: `web/src/lib/usage.ts`의 `ADDRESS`와 홈페이지 레포 `worker/config.js`의 `origins`를 같은 주소로 (안 하면 숫자가 조용히 0이 된다)
 
 ## 주의
 
