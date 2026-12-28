@@ -23,7 +23,7 @@ export function Ref({ r }: { r: string }) {
 export function ChipEl({ c }: { c: Chip }) {
   const set = useContext(Lit);
   const lit = !!c.r && set.has(c.r);
-  return <span className={`chip ${c.cls ?? ""}${lit ? " lit" : ""}`} data-r={c.r || undefined}>{c.t}{c.undo && <UndoBtn id={c.undo} tip={c.undoTip} />}</span>;
+  return <span className={`chip ${c.cls ?? ""}${lit ? " lit" : ""}`} data-r={c.r || undefined} title={c.tip}>{c.t}{c.undo && <UndoBtn id={c.undo} tip={c.undoTip} />}</span>;
 }
 
 export function RichEl({ rich }: { rich: Rich }) {
@@ -251,7 +251,7 @@ function EndCardEl({ c }: { c: EndCard }) {
 function Msg({ m, onMic, lang }: { m: CardBMsg; onMic?: () => void; lang?: ReactNode }) {
   switch (m.kind) {
     case "mic":
-      return <><button id="mic-on" onClick={onMic}>🎙 마이크 켜기 <kbd>M</kbd></button><div className="sub microw"><span><RichEl rich={m.sub} /></span>{lang}</div></>;
+      return <><button id="mic-btn" className={m.on ? "on" : "off"} onClick={(e) => { e.currentTarget.blur(); onMic?.(); }}>{m.on ? <><i />마이크 끄기</> : "🎙 마이크 켜기"} <kbd>M</kbd></button><div className="sub microw"><span><RichEl rich={m.sub} /></span>{lang}</div></>;
     case "headline":
       return (
         <>
@@ -390,10 +390,10 @@ export function Wall({ w, band, animate, onOpenMinutes, live }: { w: WallState; 
                 {live.gesture ? "✋ Gesture on" : "✋ Gesture off"}
               </button>
               {live.onMenu && <button id="wall-menu" className={live.menuOpen ? "on" : ""} onClick={live.onMenu} aria-expanded={!!live.menuOpen} aria-controls="wall-tools" title="문서, 언어, 회의 나가기">☰ 메뉴</button>}
-              {/* Mal-Mi-Jal: 마이크 켜기 카드가 떠 있으면 같은 버튼이 둘이 되므로 여기는 서버 모드만 보인다 */}
+              {/* Mal-Mi-Jal: 아래 카드에 마이크 버튼이 있으면 같은 버튼이 둘이 되므로 여기는 서버 모드만 보인다 */}
               {w.cardB.msg.kind === "mic" ? <div id="mark" className="plain">{!live.connected && "Offline"}{live.mode && <em className={live.mode === "LIVE" ? "paid" : ""}>{live.mode}</em>}</div>
               : <button id="mark" className={live.mic ? "on" : "off"} onClick={live.onMic} title="마이크 (M)">
-                {!live.connected ? "Offline" : live.mic ? <><i />Listening</> : "Mic off"}{live.mode && <em className={live.mode === "LIVE" ? "paid" : ""}>{live.mode}</em>}
+                {!live.connected ? "Offline" : live.mic ? <><i />마이크 끄기</> : "🎙 마이크 켜기"}{live.mode && <em className={live.mode === "LIVE" ? "paid" : ""}>{live.mode}</em>}
               </button>}
             </>
           : <div id="mark">{w.mark}</div>}

@@ -88,15 +88,15 @@ export function canUndo(v: RoomView, ch?: Change | null): boolean {
 /** 되돌리기 버튼 설명. 말 한마디로 여러 곳이 바뀌었으면 함께 되돌아간다고 알린다. Mal-Mi-Jal */
 const undoTip = (ch: Change) => (ch.diff.length > 1 ? `이 변경 되돌리기 (함께 바뀐 ${ch.diff.length}곳 모두)` : "이 변경 되돌리기");
 
-/** 내 마이크가 꺼져 있으면 '듣는 중' 대신 꺼져 있다고 알리고 켜기 버튼을 둔다. 다른 카드(질문, 답변, 표결)는 그대로 둔다. Mal-Mi-Jal */
+/** 평소 카드의 같은 자리에 마이크 켜기 / 끄기 버튼을 두고, 꺼져 있으면 '듣는 중' 대신 꺼져 있다고 알린다. 다른 카드(질문, 답변, 표결)는 그대로 둔다. Mal-Mi-Jal */
 export function withMic(w: WallState, mic: boolean): WallState {
-  if (mic) return w;
-  const off = w.cardB.flap === "LISTENING";
+  const off = w.cardB.flap === "LISTENING"; // 평소 카드인가
+  if (mic) return off ? { ...w, cardB: { ...w.cardB, msg: { kind: "mic", on: true, sub: ["말하면 바로 기록돼요."] } } } : w;
   return {
     ...w,
     now: w.now === "listening" ? "mic off" : w.now,
     idle: w.idle && off ? [w.idle[0], `Edits go to ${w.doc.title}.`] : w.idle,
-    cardB: off ? { ...w.cardB, flap: "MIC OFF", msg: { kind: "mic", sub: ["켜야 내 말이 기록돼요."] } } : w.cardB,
+    cardB: off ? { ...w.cardB, flap: "MIC OFF", msg: { kind: "mic", on: false, sub: ["켜야 내 말이 기록돼요."] } } : w.cardB,
   };
 }
 
@@ -170,11 +170,12 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
         const ch = v.changes[cid];
         if (ch) row.src.push(srcChip(ch));
       }
-      // 되돌린 변경이 이 행에 닿았으면 표시
-      for (const ch of reverted) if (ch.targets.some((a) => a.startsWith(`${sheetKey}/${r.row_id}`))) {
+      // 되돌린 변경이 이 행에 닿았으면 표시. 여러 번이어도 'N undone' 하나로 묶고, 누가 되돌렸는지는 마우스를 올리면 보인다(Mal-Mi-Jal)
+      const gone = reverted.filter((ch) => ch.targets.some((a) => a === `${sheetKey}/${r.row_id}` || a.startsWith(`${sheetKey}/${r.row_id}/`)));
+      if (gone.length) row.src.push({ t: `${gone.length} undone`, cls: "undo", tip: gone.map((ch) => {
         const by = ch.approvals.find((a) => a.action === "revert")?.by;
-        row.src.push({ t: `undone${by ? " by " + by : ""}`, cls: "undo" });
-      }
+        return `${changeHeadline(ch, s)}${by ? ` (${by} 되돌림)` : ""}`;
+      }).join("\n") });
       // 방금 고친 칸: 노랑 + 옛 값 줄긋기
       if (fresh) for (const d of fresh.diff) {
         if (d.kind === "row" && d.anchor === `${sheetKey}/${r.row_id}` && d.before === null) { row.newrow = true; row.rowfresh = true; }
@@ -251,8 +252,9 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
   // 출처 열 폭: 칩이 둘 이상인 행은 높은 행(96px)이라 칩이 두 줄까지 들어간다. 가장 긴 칩과 칩 폭 합의 절반 중 큰 쪽(칸 왼쪽 여백 8px).
   const UNDO_PX = 48; // 칩 안 되돌리기 버튼 (wall.css .undobtn)
   const srcFit = (rs: DocRow[]) => Math.min(300, Math.max(SRC_MIN, ...rs.map((r) => {
-    const ws = r.src.map((c) => textPx(c.t) + (c.undo ? UNDO_PX : 0));
-    return Math.max(0, ...ws, Math.ceil((ws.reduce((a, w) => a + w + 6, 0)) / 2)) + 8;
+    const ws = r.src.filter((c) => c.cls !== "undo").map((c) => textPx(c.t) + (c.undo ? UNDO_PX : 0));
+    const gone = r.src.some((c) => c.cls === "undo") ? 112 : 0; // 작은 글씨 'N undone'. 칩이 하나면 그 옆에 나란히
+    return Math.max(gone, ...ws.map((w) => w + (ws.length === 1 ? gone : 0)), Math.ceil((ws.reduce((a, w) => a + w + 6, 0)) / 2)) + 8;
   })));
 
   let docTitle = sheet?.title ?? "Doc", docSub = "", docCols = cols ? KEYS.map((k) => cols[k] ?? HEAD[k]) : undefined;

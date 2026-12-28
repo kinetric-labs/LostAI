@@ -69,6 +69,9 @@ check("모두 되돌리면 출처 없음", v.state!.provenance["b/r/n"], undefin
   const w = liveWall(v);
   check("행마다 버튼 하나씩", w.doc.rows.map((r) => r.src.map((c) => c.undo ?? "-").join()).join("|"), "c2|c3,-");
   check("마이크 켬 = LISTENING", withMic(w, true).cardB.flap, "LISTENING");
+  check("켜짐, 꺼짐 모두 같은 카드에 마이크 버튼", [true, false].map((on) => { const m = withMic(w, on).cardB.msg; return m.kind === "mic" && m.on === on; }).join(), "true,true");
+  const many = liveWall({ ...v, changes: { ...v.changes, c5: ch("c5", z, "reverted") } }).doc.rows[1].src;
+  check("되돌린 표시는 몇 번이든 하나로", many.filter((c) => c.cls === "undo").map((c) => c.t).join(), "2 undone");
   check("마이크 끔 = MIC OFF", `${withMic(w, false).cardB.flap} ${withMic(w, false).now}`, "MIC OFF mic off");
   const paused = withMic(liveWall({ ...v, paused: true }), false);
   check("다른 카드는 마이크가 꺼져도 그대로", paused.cardB.flap, "PAUSED");

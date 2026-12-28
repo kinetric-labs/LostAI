@@ -13,7 +13,7 @@ export type Seg =
 export type Rich = Seg[];
 
 /** undo: 이 칩의 변경을 되돌리는 버튼을 붙인다(change_id). 실화면만. Mal-Mi-Jal */
-export interface Chip { t: string; r?: string; cls?: "undo" | "tag" | "ok" | "red" | ""; undo?: string; undoTip?: string }
+export interface Chip { t: string; r?: string; cls?: "undo" | "tag" | "ok" | "red" | ""; undo?: string; undoTip?: string; /** 마우스를 올리면 보이는 설명 */ tip?: string }
 
 /** 칸 값: 옛 값(줄긋기)과 새 값. br이면 옛 값 아래 줄에 새 값. */
 export interface CellVal { v: string; old?: string; br?: boolean }
@@ -69,7 +69,7 @@ export interface CardA {
 
 export type CardBMsg =
   | { kind: "headline"; big: Rich; bigCls?: "b40" | "b32" | "b28 clamp3"; underline?: boolean; sub?: Rich; subTop?: number }
-  | { kind: "mic"; sub: Rich } // 마이크 켜기 버튼. Mal-Mi-Jal
+  | { kind: "mic"; on: boolean; sub: Rich } // 마이크 켜기 / 끄기 버튼. Mal-Mi-Jal
   | { kind: "facts"; title: string; chips: Chip[] }
   | { kind: "sentence"; sentence: string; big: Rich }
   | { kind: "costs"; line: Rich; sub: string; bandSub: string }
