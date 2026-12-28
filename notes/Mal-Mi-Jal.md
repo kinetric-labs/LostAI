@@ -44,6 +44,10 @@
 
 ## 진행 중
 
+- [ ] (Mal-Mi-Jal 요청 12-28) 결정 벽 UX: 마이크 꺼짐 표시, 되돌리기 버튼, 도구 막대 접기 (브랜치 `Mal-Mi-Jal/wall-mic-undo-toolbar`, PR은 Mal-Mi-Jal이 검토한 뒤)
+  - [x] 실제 크롬 클릭 확인 15개, 대본 6개에서 되돌리기 버튼 안 잘림, `korean_speech_check` 143 (새 8개), `moai_wall_check` 57 (MOCK)
+  - [ ] 배포 뒤 기본 WBS 문서에서 되돌리기 → Google 시트까지 확인. AI 키 401 (12-28) → 새 키 기다리는 중
+
 - [ ] (팀 요청 11-28) 팀 도메인 `lostai.kinetriclabs.com`으로 옮기기 + 옛 Railway 주소 리다이렉트 (브랜치 Mal-Mi-Jal/custom-domain, 작업 폴더 `D:\Claude\LostAI-domain` = git worktree)
   - [x] 코드: `server/app.py` `redirect_to_canonical_host` — `CANONICAL_HOST`가 있을 때만, `*.up.railway.app` → https 대표 주소 같은 경로·쿼리로 308, 대표 주소의 http(`X-Forwarded-Proto: http`)도 308, `/health` 제외, 그 밖 주소(localhost·터널)는 그대로
   - [x] 시험 `tests/test_canonical_redirect.py` 12개 → 전체 151 통과 + SIGALRM 19 (기준선 같음). 일부러 넣은 버그 4개(/health도 넘김 → 1 실패, 301 → 5 실패, 대표 주소 말고 다 넘김 → 4 실패, 포트·대소문자 안 맞춤 → 1 실패) 다 잡음

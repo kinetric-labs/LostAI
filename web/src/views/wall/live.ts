@@ -227,8 +227,8 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
   };
 
   // ep: 열 폭은 글자에 맞춘다(28px 글꼴에서 한글 같은 넓은 글자 약 28px, 나머지 약 16px, 좌우 여백 16px). 상한을 넘는 글자는 칸 안에서 줄을 바꾼다(wall.css).
-  // 숫자와 날짜 기호는 약 14.5px(실측 14.4px). Mal-Mi-Jal
-  const textPx = (t: string) => [...t].reduce((a, c) => a + (/[ᄀ-ᇿ⺀-鿿가-힯＀-￯]/.test(c) ? 28 : /[\d./:-]/.test(c) ? 14.5 : 16), 0) + 16;
+  // 날짜처럼 숫자로만 된 긴 값은 한 글자 약 15px(실측 14.5px). Mal-Mi-Jal
+  const textPx = (t: string) => (/^[\d./:-]{8,}$/.test(t) ? t.length * 15 : [...t].reduce((a, c) => a + (/[ᄀ-ᇿ⺀-鿿가-힯＀-￯]/.test(c) ? 28 : 16), 0)) + 16;
   const fitPx = (texts: string[], min: number, max: number) => Math.min(max, Math.max(min, ...texts.map(textPx)));
   const fit = (texts: string[], min: number, max: number) => `${fitPx(texts, min, max)}px`;
   const LIMIT: Record<"o" | "s" | "e" | "d" | "st", [number, number]> = { o: [120, 220], s: [90, 190], e: [90, 190], d: [100, 120], st: [130, 240] };
@@ -236,8 +236,8 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
   const NO_WRAP = new Set(["s", "e", "d"]);
   // 종이 안쪽 폭 1174px(1222 - 좌우 24). 모든 열의 합이 이 폭을 넘지 않게 나눈다(넘으면 오른쪽 열이 종이 밖에서 잘린다).
   // 1) 항목 열에 360px를 남기고, 가운데 열이 넘치면 가장 넓은 열부터 같은 상한까지 깎되 열마다 제 최소 폭 아래로는 깎지 않는다.
-  // 2) 그래도 모자라면 출처 열을 SRC_MIN까지, 다음으로 항목 열을 220px까지 줄인다. 깎인 열의 글은 칸 안에서 줄을 바꾼다.
-  const SRC_MIN = 120, TASK_MAX = 360, TASK_MIN = 220, PAPER = 1174 - 14; // 14 = 스크롤 막대. 안 빼면 행이 많은 문서에서 출처 칸(되돌리기 버튼)이 잘린다. Mal-Mi-Jal
+  // 2) 그래도 모자라면 출처 열을 SRC_MIN까지, 다음으로 항목 열을 210px까지 줄인다. 깎인 열의 글은 칸 안에서 줄을 바꾼다.
+  const SRC_MIN = 120, TASK_MAX = 360, TASK_MIN = 210, PAPER = 1174 - 14; // 14 = 스크롤 막대. 안 빼면 행이 많은 문서에서 출처 칸(되돌리기 버튼)이 잘린다. Mal-Mi-Jal
   const gridOf = (first: number, mid: [number, number][], src: number) => {
     const sum = (cap: number) => mid.reduce((a, [w, min]) => a + Math.max(min, Math.min(w, cap)), 0);
     let cap = Math.max(...mid.map(([w]) => w), 0);
