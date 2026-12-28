@@ -12,10 +12,10 @@ import { normalizeTranscript, ticketKeys } from "../../capture/normalize";
 import { LangToggle } from "../../components/LangToggle";
 import { useGesture } from "../../capture/gestures/useGesture"; // hs: 제스처 커스텀 훅
 import { changeHeadline } from "../../lib/changeText";
-import { Wall } from "./Wall";
+import { UndoBtn, Wall } from "./Wall";
 import { Moai } from "../brand/Moai";
-import { defaultDocTab, docTabs, lastCloseSeq, lastVoteSeq, liveWall } from "./live";
-import { FitStage } from "./FitStage";
+import { defaultDocTab, docTabs, lastCloseSeq, lastVoteSeq, liveWall, withMic, canUndo } from "./live";
+import { FitStage, useFit } from "./FitStage";
 import { sayAs } from "./puppets";
 import { DocLinks } from "../../components/DocLinks";
 import { DocPicker } from "../../components/DocPicker"; // Mal-Mi-Jal: 기존 Sheet/Doc 불러오기·새로 만들기
@@ -52,7 +52,7 @@ function BackCountdown({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Minutes({ onClose }: { onClose: () => void }) {
+function Minutes({ onClose, onUndo }: { onClose: () => void; onUndo: (changeId: string) => void }) {
   const v = useRoom();
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -72,7 +72,7 @@ function Minutes({ onClose }: { onClose: () => void }) {
               <b>{`L${n}`}</b>
               <div>
                 <b>{String(e.payload.speaker)}</b>{` ${String(e.payload.text)}`}
-                {chs.map((c) => <div key={c.change_id} className={`mch ${c.status}`}>{`${c.status}: ${changeHeadline(c, v.state)}`}</div>)}
+                {chs.map((c) => <div key={c.change_id} className={`mch ${c.status}`}>{`${c.status}: ${changeHeadline(c, v.state)}`}{canUndo(v, c) && <UndoBtn id={c.change_id} label="되돌리기" onUndo={onUndo} />}</div>)}
               </div>
             </div>
           );
@@ -127,6 +127,26 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
   const [warn, setWarn] = useState("");
   useEffect(() => { if (!warn) return; const t = setTimeout(() => setWarn(""), 8000); return () => clearTimeout(t); }, [warn]);
   const lost = (text: string) => setWarn(`연결이 끊겨 "${text.length > 40 ? `${text.slice(0, 39)}…` : text}"를 보내지 못했어요. 다시 연결되면 한 번 더 말해 주세요.`);
+  // 서버가 보낸 안내(예: 되돌릴 수 없는 이유)도 8초 뒤 지운다. 전에는 계속 남아 있었다
+  const [noticeOn, setNoticeOn] = useState(false);
+  useEffect(() => { if (!v.noticeSeq) return; setNoticeOn(true); const t = setTimeout(() => setNoticeOn(false), 8000); return () => clearTimeout(t); }, [v.noticeSeq]);
+  // 버튼으로 되돌리기. 답이 오기 전에 두 번 누르면 두 번째는 보내지 않는다
+  const undoAt = useRef<Record<string, number>>({});
+  const undo = (id: string) => {
+    if (Date.now() - (undoAt.current[id] ?? 0) < 1500) return;
+    undoAt.current[id] = Date.now();
+    if (!send({ kind: "change.revert", payload: { change_id: id } })) setWarn("연결이 끊겨 되돌리지 못했어요. 다시 연결되면 한 번 더 눌러 주세요.");
+  };
+  // 도구 메뉴: 벽 위쪽 '☰ 메뉴'로 여닫는다. 펼친 띠가 문서와 참석자를 가려서 접어 둔다. 바깥을 누르거나 Esc면 닫힌다
+  const [menu, setMenu] = useState(false);
+  const fit = useFit();
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: PointerEvent) => { if (!(e.target as HTMLElement)?.closest?.("#wall-tools,#wall-menu")) setMenu(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("pointerdown", out); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", out); window.removeEventListener("keydown", esc); };
+  }, [menu]);
   const keys = useRef(new Map<string, string[]>()); // 받아쓰기 보정용 보드 티켓 키 ("페이사이삼" → PAY-423)
   keys.current = useMemo(() => ticketKeys(v.state), [v.state]);
   const startMic = () => {
@@ -147,7 +167,9 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
   };
   useEffect(() => () => stopMic.current?.(), []);
   // gitgutgit: 언어를 바꾸면 켜져 있는 마이크를 그 언어로 다시 켠다
-  const onLang = () => { if (stopMic.current) { stopMic.current(); startMic(); } };
+  // Mal-Mi-Jal: 언어 버튼이 두 곳(메뉴, 마이크 카드)이라, 한쪽에서 바꾸면 langN으로 둘 다 새로 그린다
+  const [langN, setLangN] = useState(0);
+  const onLang = () => { setLangN((n) => n + 1); if (stopMic.current) { stopMic.current(); startMic(); } };
 
   // hs: 제스처 커스텀 훅 — 버튼으로 활성화, Thumb_Down 3초로 끄기
   // gitgutgit: 표결이 열려 있으면 Gesture 버튼과 관계없이 카메라를 켜고 손가락 수만 표로 보낸다(확대·포인터 끔).
@@ -180,7 +202,7 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
   }, []);
 
   if (!v.state) return <FitStage><div id="stage"><div className="head" style={{ left: 24 }}>Connecting…</div></div></FitStage>;
-  const w1 = liveWall(v, me, hideTakeUpTo, closeSeq < hideCloseUpTo ? -1 : hideCloseUpTo, voteLeftSec, docTab);
+  const w1 = withMic(liveWall(v, me, hideTakeUpTo, closeSeq < hideCloseUpTo ? -1 : hideCloseUpTo, voteLeftSec, docTab), mic);
   const w0 = { ...w1, doc: { ...w1.doc, tabs: docTabs(v, docTab, tabSeen) } };
   const isClosed = w0.cardB.take === "navy end";
   const qKey = w0.cardA ? `${w0.cardA.q} ${w0.cardA.title}` : "";
@@ -195,7 +217,7 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
     : band ? { key: `q ${qKey}`, go: () => setHiddenQ(qKey) } : null;
 
   // 안내는 한 상자에 줄줄이 (따로 띄우면 같은 자리에 겹쳐 앞의 것이 안 보인다)
-  const notices = [...new Set([newMsg, v.notice, !v.connected && "서버 연결이 끊겼어요. 다시 연결하는 중이에요. 지금 하는 말은 기록되지 않아요.",
+  const notices = [...new Set([newMsg, noticeOn && v.notice, !v.connected && "서버 연결이 끊겼어요. 다시 연결하는 중이에요. 지금 하는 말은 기록되지 않아요.",
     warn, camErr && (gesture || voteOpen) && `📷 ${camErr}`].filter((t): t is string => !!t))];
 
   return (
@@ -206,13 +228,13 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
       {isClosed && <button id="back-normal" onClick={() => setHideCloseUpTo(closeSeq)} title="끝 화면을 접고 회의 화면으로">✕ 회의 화면으로</button>}
       {isClosed && getToken() && <button id="new-meeting" onClick={() => setNewOpen(true)} disabled={newOpen} title="회의 내용을 지우고 기본 문서로 새 회의 (모든 참석자)">🆕 새 회의 시작</button>}
       {newOpen && <NewMeetingDialog onClose={() => setNewOpen(false)} onDone={setNewMsg} />}
-      {minutes && <Minutes onClose={() => setMinutes(false)} />}
+      {minutes && <Minutes onClose={() => setMinutes(false)} onUndo={undo} />}
       {notices.length > 0 && <div id="notice">{notices.map((t) => <div key={t}>{t}</div>)}</div>}
-      {/* ep: Google Sheet, Doc 바로가기 + 테스트 대본 선택(임시). 무대(1920x1080) 배치는 건드리지 않게 창 왼쪽 아래 층에 둔다. 문서가 바뀌면(제목) 다시 받는다 */}
-      <div id="wall-tools"><DocLinks refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} /><DocPicker /><LangToggle onChange={onLang} /><TestSeedPicker /><DemoPlayer refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} />{onLeave && <button id="leave-meeting" onClick={() => { if (confirm("회의에서 나갈까요?")) onLeave(); }} title="참석자 목록에서 빠지고 입장 화면으로">🚪 회의 나가기</button>}</div>
+      {/* ep: Google Sheet, Doc 바로가기 + 테스트 대본 선택(임시). 평소에는 '☰ 메뉴' 아래로 접고(Mal-Mi-Jal), 끝 화면에서는 가릴 것이 없어 왼쪽 아래에 펼쳐 둔다. 문서가 바뀌면(제목) 다시 받는다 */}
+      <div id="wall-tools" className={isClosed ? "" : menu ? "menu" : "menu shut"} style={isClosed ? undefined : { top: (window.innerHeight - 1080 * fit) / 2 + 80 * fit, right: (window.innerWidth - 1920 * fit) / 2 + 674 * fit }}><DocLinks refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} /><DocPicker /><LangToggle key={langN} onChange={onLang} /><TestSeedPicker /><DemoPlayer refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} />{onLeave && <button id="leave-meeting" onClick={() => { if (confirm("회의에서 나갈까요?")) onLeave(); }} title="참석자 목록에서 빠지고 입장 화면으로">🚪 회의 나가기</button>}</div>
     </>}>
       <SceneWall w={w} band={band} animate onOpenMinutes={() => setMinutes(true)}
-        live={{ mic, onMic: toggleMic, gesture, onGesture: () => setGesture(!gesture), connected: v.connected, status: <Moai v={v} mic={mic} size={56} word={false} />, onDocTab, typing, onType: () => setTyping(true), onTypeEnd: () => setTyping(false), // hs: gesture 토글 전달
+        live={{ mic, onMic: toggleMic, lang: <LangToggle key={langN} onChange={onLang} />, onUndo: undo, menuOpen: menu, onMenu: () => setMenu(!menu), gesture, onGesture: () => setGesture(!gesture), connected: v.connected, status: <Moai v={v} mic={mic} size={56} word={false} />, onDocTab, typing, onType: () => setTyping(true), onTypeEnd: () => setTyping(false), // hs: gesture 토글 전달
           mode, hint: import.meta.env.DEV ? "Ines: line speaks as Ines.  /up /down /1 /2 /t for hands" : undefined,
           // 개발 서버: 'Ines: 줄'은 Ines로, '/2'는 손 신호로(1인 시험, puppets.ts). 운영 빌드는 내 발화만.
           onSay: (text) => { if (import.meta.env.DEV) sayAs(text, me ?? "").catch(() => lost(text)); else if (!send({ kind: "utterance.final", payload: { text } })) lost(text); } }} />

@@ -68,6 +68,14 @@ a.btn:hover { border-color: var(--accent); } .btn.off { opacity: .45; cursor: de
   padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg);
   font: 13px/1.4 system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); opacity: .92; }
 #wall-tools:empty { display: none; }
+/* 접힌 도구 메뉴 (☰ 메뉴 아래). 닫혀도 화면에서만 숨긴다: 문서 바꾸기 요청은 계속 받아야 한다. Mal-Mi-Jal */
+#wall-tools.menu { left: auto; bottom: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; opacity: 1; width: 250px;
+  max-width: calc(100vw - 24px); max-height: 70vh; overflow-y: auto; box-sizing: border-box; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+#wall-tools.menu.shut { display: none; }
+#wall-tools.menu .doc-links, #wall-tools.menu .seed-picker { flex-direction: column; align-items: stretch; }
+#wall-tools.menu .btn, #wall-tools.menu button { text-align: left; font-size: 14px; padding: 8px 10px; }
+#wall-tools.menu .demo-player button { flex: 1; }
+#wall-tools.menu .seed-picker select { max-width: none; width: 100%; }
 #wall-tools .doc-links { margin-left: 0; }
 /* 테스트 대본 선택 (임시) */
 .seed-picker { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }

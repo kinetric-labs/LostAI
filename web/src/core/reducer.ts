@@ -9,6 +9,7 @@ export interface RoomView {
   participants: Record<string, any>;
   paused: boolean;
   notice: string | null;
+  noticeSeq?: number; // 안내가 올 때마다 1씩 는다 (같은 문구가 또 와도 다시 보이게). Mal-Mi-Jal
 }
 
 export const initialView: RoomView = {
@@ -98,6 +99,6 @@ export function reduceMessage(v: RoomView, msg: ServerMessage): RoomView {
     case "event":
       return reduceEvent(v, msg.event);
     case "notice":
-      return { ...v, notice: msg.text };
+      return { ...v, notice: msg.text, noticeSeq: (v.noticeSeq ?? 0) + 1 };
   }
 }

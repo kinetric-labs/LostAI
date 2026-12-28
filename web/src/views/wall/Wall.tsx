@@ -5,6 +5,15 @@ import { MoaiStatic } from "../brand/Moai";
 import type { CardA, CardB, CardBMsg, CellKey, CellVal, Chip, DocRow, EndCard, Rich, WallState } from "./types";
 
 const Lit = createContext<Set<string>>(new Set());
+/** 변경 하나를 되돌린다(실화면만). 장면 견본에는 없어서 버튼도 안 나온다. Mal-Mi-Jal */
+const Undo = createContext<((changeId: string) => void) | undefined>(undefined);
+
+export function UndoBtn({ id, label, tip = "이 변경 되돌리기", onUndo }: { id: string; label?: string; tip?: string; onUndo?: (changeId: string) => void }) {
+  const ctx = useContext(Undo);
+  const undo = onUndo ?? ctx;
+  if (!undo) return null;
+  return <button className={`undobtn${label ? " wide" : ""}`} title={tip} aria-label={tip} onClick={(e) => { e.stopPropagation(); undo(id); }}>↩{label && ` ${label}`}</button>;
+}
 
 export function Ref({ r }: { r: string }) {
   const lit = useContext(Lit).has(r);
@@ -14,7 +23,7 @@ export function Ref({ r }: { r: string }) {
 export function ChipEl({ c }: { c: Chip }) {
   const set = useContext(Lit);
   const lit = !!c.r && set.has(c.r);
-  return <span className={`chip ${c.cls ?? ""}${lit ? " lit" : ""}`} data-r={c.r || undefined}>{c.t}</span>;
+  return <span className={`chip ${c.cls ?? ""}${lit ? " lit" : ""}`} data-r={c.r || undefined}>{c.t}{c.undo && <UndoBtn id={c.undo} tip={c.undoTip} />}</span>;
 }
 
 export function RichEl({ rich }: { rich: Rich }) {
@@ -158,12 +167,12 @@ function Doc({ w, band, animate, onTab }: { w: WallState; band: boolean; animate
           <b>{d.title}<span className="m">{d.subtitle}</span></b>
           <span id="count" className={bump ? "bump" : ""}><i />{`Live  ${d.edits} edits written, ${d.undone} undone`}</span>
         </div>
-        <div id="dnote"><RichEl rich={d.note} /></div>
+        <div id="dnote"><span><RichEl rich={d.note} /></span>{d.noteUndo && <UndoBtn id={d.noteUndo} label="되돌리기" tip={d.noteUndoTip} />}</div>
         <div id="rows" ref={rowsRef}>
           {ghost
             ? <div className="g colh"><span>WBS</span><span>Task</span><span>Start</span><span>End</span><span>Days</span><span>{d.ghost!.cols[0]}</span><span>{d.ghost!.cols[1]}</span><span>Source</span></div>
             : <div className="g colh" style={d.grid ? { gridTemplateColumns: d.grid } : undefined}>
-                {(d.cols ?? COLS).map((c, i) => (i >= 2 && d.hide?.includes(HIDE_KEYS[i - 2]) ? null : <span key={i}>{c}</span>))}<span>Source</span>
+                {(d.cols ?? COLS).map((c, i) => (i >= 2 && d.hide?.includes(HIDE_KEYS[i - 2]) ? null : <span key={i} className={i === 5 && c.length > 4 ? "longh" : undefined}>{c}</span>))}<span>Source</span>
               </div>}
           {d.rows.map((r, i) => <Row key={`${i}-${r.w}`} r={r} ghost={ghost} hide={d.hide} grid={d.grid} />)}
         </div>
@@ -239,8 +248,10 @@ function EndCardEl({ c }: { c: EndCard }) {
   );
 }
 
-function Msg({ m }: { m: CardBMsg }) {
+function Msg({ m, onMic, lang }: { m: CardBMsg; onMic?: () => void; lang?: ReactNode }) {
   switch (m.kind) {
+    case "mic":
+      return <><button id="mic-on" onClick={onMic}>🎙 마이크 켜기 <kbd>M</kbd></button><div className="sub microw"><span><RichEl rich={m.sub} /></span>{lang}</div></>;
     case "headline":
       return (
         <>
@@ -324,12 +335,12 @@ function Msg({ m }: { m: CardBMsg }) {
   }
 }
 
-function CardBEl({ b, animate, moai }: { b: CardB; animate: boolean; moai?: ReactNode }) {
+function CardBEl({ b, animate, moai, onMic, lang }: { b: CardB; animate: boolean; moai?: ReactNode; onMic?: () => void; lang?: ReactNode }) {
   return (
     <div id="cardB" className={b.take ? `take ${b.take}` : ""}>
       <Flap word={b.flap} off={b.off ?? []} animate={animate} after={moai} />
       <div id="bside">{b.side ?? ""}</div>
-      <div id="bmsg"><Msg m={b.msg} /></div>
+      <div id="bmsg"><Msg m={b.msg} onMic={onMic} lang={lang} /></div>
     </div>
   );
 }
@@ -350,7 +361,9 @@ const GL: Record<string, ReactNode> = {
 export interface LiveCtl { mic: boolean; onMic: () => void; gesture: boolean; onGesture: () => void; /* hs: 제스처 토글 */ connected: boolean; typing: boolean; onType: () => void; onSay: (text: string) => void; onTypeEnd: () => void;
   /** 입력칸 안내 문구, 서버 모드(MOCK, LIVE: 비용 여부 표시) */ hint?: string; mode?: string;
   /** MOAI 상태 표시등(마스코트). 글자판(플립) 9칸 바로 옆에 선다. 단어는 글자판이 이미 말한다. */ status?: ReactNode;
-  /** 문서 탭 누름(Mal-Mi-Jal). 탭 목록은 w.doc.tabs. */ onDocTab?: (key: string) => void }
+  /** 문서 탭 누름(Mal-Mi-Jal). 탭 목록은 w.doc.tabs. */ onDocTab?: (key: string) => void;
+  /** 변경 되돌리기, 도구 메뉴 여닫기(Mal-Mi-Jal). */ onUndo?: (changeId: string) => void; menuOpen?: boolean; onMenu?: () => void;
+  /** 마이크 켜기 카드에 두는 음성 인식 언어 버튼(Mal-Mi-Jal). */ lang?: ReactNode }
 
 export function Wall({ w, band, animate, onOpenMinutes, live }: { w: WallState; band: boolean; animate: boolean; onOpenMinutes?: () => void; live?: LiveCtl }) {
   const lit = new Set(w.lit);
@@ -359,7 +372,7 @@ export function Wall({ w, band, animate, onOpenMinutes, live }: { w: WallState; 
   const fillFrom = useRef<boolean[]>(w.slots.map((s) => s === "done"));
   if (prevDone.current !== slotsDone) { fillFrom.current = prevDone.current.split(",").map((x) => x === "true"); prevDone.current = slotsDone; }
   return (
-    <Lit.Provider value={lit}>
+    <Undo.Provider value={live?.onUndo}><Lit.Provider value={lit}>
       <div id="stage" className={`${w.big ? "big" : ""}${band ? " band" : ""}${live ? " live" : ""}`.trim()}>
         <div className="head" style={{ left: 24 }}>Today</div>
         <div id="slots">
@@ -376,7 +389,8 @@ export function Wall({ w, band, animate, onOpenMinutes, live }: { w: WallState; 
               <button id="gesture-toggle" className={live.gesture ? "on" : ""} onClick={live.onGesture} title="손 제스처 제어">
                 {live.gesture ? "✋ Gesture on" : "✋ Gesture off"}
               </button>
-              <button id="mark" className={live.mic ? "on" : ""} onClick={live.onMic} title="마이크 (M)">
+              {live.onMenu && <button id="wall-menu" className={live.menuOpen ? "on" : ""} onClick={live.onMenu} aria-expanded={!!live.menuOpen} aria-controls="wall-tools" title="문서, 언어, 회의 나가기">☰ 메뉴</button>}
+              <button id="mark" className={live.mic ? "on" : "off"} onClick={live.onMic} title="마이크 (M)">
                 {!live.connected ? "Offline" : live.mic ? <><i />Listening</> : "Mic off"}{live.mode && <em className={live.mode === "LIVE" ? "paid" : ""}>{live.mode}</em>}
               </button>
             </>
@@ -388,7 +402,7 @@ export function Wall({ w, band, animate, onOpenMinutes, live }: { w: WallState; 
           {(w.idle ?? ["No open question.", "Listening and writing to the WBS."]).map((l, i) => <Fragment key={i}>{i > 0 && <br />}{l}</Fragment>)}
         </div>
         <CardAEl a={w.cardA} />
-        <CardBEl b={w.cardB} animate={animate} moai={live ? live.status : w.moai && <MoaiStatic state={w.moai} word={false} />} />
+        <CardBEl b={w.cardB} animate={animate} moai={live ? live.status : w.moai && <MoaiStatic state={w.moai} word={false} />} onMic={live?.onMic} lang={live?.lang} />
 
         <div id="dp">
           <div><div className="dph">Decided<span className="n" id="hDec">{w.decidedMarks.length}</span></div>
@@ -440,6 +454,6 @@ export function Wall({ w, band, animate, onOpenMinutes, live }: { w: WallState; 
           })}
         </div>
       </div>
-    </Lit.Provider>
+    </Lit.Provider></Undo.Provider>
   );
 }
