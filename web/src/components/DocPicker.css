@@ -2,6 +2,8 @@
 .dp-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .dp-modal { background: var(--bg, #fafaf9); color: var(--fg, #1c1917); border: 1px solid var(--line, #e7e5e4); border-radius: 12px;
   width: min(880px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, .3); font-size: 14px; }
+.dp-modal.undo-ask { width: min(460px, 100%); font-size: 15px; } .dp-modal.undo-ask p { margin: 0; overflow-wrap: anywhere; }
+.dp-modal.undo-ask .primary { background: var(--accent, #2563eb); color: #fff; border-color: var(--accent, #2563eb); }
 .dp-modal header { display: flex; align-items: center; justify-content: space-between; }
 .dp-modal h2 { margin: 0; font-size: 17px; }
 .dp-modal h3 { margin: 0 0 6px; font-size: 14px; }

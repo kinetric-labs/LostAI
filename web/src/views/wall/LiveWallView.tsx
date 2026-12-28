@@ -4,7 +4,7 @@
 // 임시 채팅: Enter 또는 발화 줄을 누르면 그 자리가 입력칸이 되고, 친 줄은 마이크 발화와 같은 utterance.final로 간다.
 // 손 신호(엄지, 손가락 표결, T자)는 서버로 보낸다(기본 모드).
 // author: ProfessionalSeaweedDevourer
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRoom } from "../../core/store";
 import { getToken, send } from "../../core/ws";
 import { startStt, sttEnded, sttStatusText } from "../../capture/stt";
@@ -19,6 +19,7 @@ import { FitStage, useFit } from "./FitStage";
 import { sayAs } from "./puppets";
 import { DocLinks } from "../../components/DocLinks";
 import { DocPicker } from "../../components/DocPicker"; // Mal-Mi-Jal: 기존 Sheet/Doc 불러오기·새로 만들기
+import { UndoDialog } from "../../components/UndoDialog"; // Mal-Mi-Jal: 되돌리기 확인창
 import { NewMeetingDialog } from "../../components/NewMeetingDialog"; // Mal-Mi-Jal: 새 회의 확인창 (남기기/되돌리기)
 import { TestSeedPicker } from "../../components/TestSeedPicker";
 import { DemoPlayer } from "../../components/DemoPlayer";
@@ -35,7 +36,7 @@ function SceneWall(props: Parameters<typeof Wall>[0]) {
 const BACK_AFTER_SEC = 8; // hs: 투표 결과 화면 자동 닫기 시간 (5→8초, 결과 확인 여유)
 
 /** 평상시 화면으로 돌아가는 버튼 + 카운트다운. 0이 되거나 누르면 onBack. 부모가 key를 바꾸면 새로 센다. */
-function BackCountdown({ onBack }: { onBack: () => void }) {
+function BackCountdown({ onBack, style }: { onBack: () => void; style?: CSSProperties }) {
   const [left, setLeft] = useState(BACK_AFTER_SEC);
   const fired = useRef(false);
   useEffect(() => {
@@ -46,7 +47,7 @@ function BackCountdown({ onBack }: { onBack: () => void }) {
     if (left <= 0 && !fired.current) { fired.current = true; onBack(); }
   }, [left, onBack]);
   return (
-    <button id="back-normal" onClick={() => { fired.current = true; onBack(); }} title="지금 평상시 화면으로">
+    <button id="back-normal" style={style} onClick={() => { fired.current = true; onBack(); }} title="지금 평상시 화면으로">
       ✕ 평상시 화면으로 <b>{Math.max(0, left)}</b>
     </button>
   );
@@ -130,7 +131,11 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
   // 서버가 보낸 안내(예: 되돌릴 수 없는 이유)도 8초 뒤 지운다. 전에는 계속 남아 있었다
   const [noticeOn, setNoticeOn] = useState(false);
   useEffect(() => { if (!v.noticeSeq) return; setNoticeOn(true); const t = setTimeout(() => setNoticeOn(false), 8000); return () => clearTimeout(t); }, [v.noticeSeq]);
-  // 버튼으로 되돌리기. 답이 오기 전에 두 번 누르면 두 번째는 보내지 않는다
+  // 버튼으로 되돌리기: 먼저 확인창(UndoDialog)으로 묻는다. 묻는 사이 남이 되돌렸거나 또 바꿨으면 창을 닫는다
+  const [askUndo, setAskUndo] = useState<string | null>(null);
+  const asked = askUndo ? v.changes[askUndo] : undefined;
+  useEffect(() => { if (askUndo && !canUndo(v, asked)) setAskUndo(null); }, [askUndo, asked, v.state]);
+  // 답이 오기 전에 두 번 누르면 두 번째는 보내지 않는다
   const undoAt = useRef<Record<string, number>>({});
   const undo = (id: string) => {
     if (Date.now() - (undoAt.current[id] ?? 0) < 1500) return;
@@ -223,18 +228,20 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
   return (
     <FitStage overlay={<>
       {/* hs: 투표 카운트다운 중에는 수동 닫기 버튼만, 결과 화면은 자동 카운트다운 */}
-      {back && !isVoteCountdown && <BackCountdown key={back.key} onBack={back.go} />}
+      {/* Mal-Mi-Jal: 질문 화면에서는 오른쪽 위 마이크 버튼을 덮지 않게 질문 카드의 빈 줄(글자판 아래 오른쪽)에 둔다 */}
+      {back && !isVoteCountdown && <BackCountdown key={back.key} onBack={back.go} style={band ? { top: (window.innerHeight - 1080 * fit) / 2 + 404 * fit, right: (window.innerWidth - 1920 * fit) / 2 + 44 * fit, padding: `${10 * fit}px ${18 * fit}px`, fontSize: Math.max(12, 20 * fit) } : undefined} />}
       {back && isVoteCountdown && <button id="back-normal" onClick={back.go} title="투표 화면 접기">✕ 메인으로</button>}
       {isClosed && <button id="back-normal" onClick={() => setHideCloseUpTo(closeSeq)} title="끝 화면을 접고 회의 화면으로">✕ 회의 화면으로</button>}
       {isClosed && getToken() && <button id="new-meeting" onClick={() => setNewOpen(true)} disabled={newOpen} title="회의 내용을 지우고 기본 문서로 새 회의 (모든 참석자)">🆕 새 회의 시작</button>}
       {newOpen && <NewMeetingDialog onClose={() => setNewOpen(false)} onDone={setNewMsg} />}
-      {minutes && <Minutes onClose={() => setMinutes(false)} onUndo={undo} />}
+      {minutes && <Minutes onClose={() => setMinutes(false)} onUndo={setAskUndo} />}
+      {asked && canUndo(v, asked) && <UndoDialog what={changeHeadline(asked, v.state)} by={asked.requested_by} count={asked.diff.length} onClose={() => setAskUndo(null)} onYes={() => { undo(asked.change_id); setAskUndo(null); }} />}
       {notices.length > 0 && <div id="notice">{notices.map((t) => <div key={t}>{t}</div>)}</div>}
       {/* ep: Google Sheet, Doc 바로가기 + 테스트 대본 선택(임시). 평소에는 '☰ 메뉴' 아래로 접고(Mal-Mi-Jal), 끝 화면에서는 가릴 것이 없어 왼쪽 아래에 펼쳐 둔다. 문서가 바뀌면(제목) 다시 받는다 */}
       <div id="wall-tools" className={isClosed ? "" : menu ? "menu" : "menu shut"} style={isClosed ? undefined : { top: (window.innerHeight - 1080 * fit) / 2 + 80 * fit, right: (window.innerWidth - 1920 * fit) / 2 + 674 * fit }}><DocLinks refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} /><DocPicker /><LangToggle key={langN} onChange={onLang} /><TestSeedPicker /><DemoPlayer refreshKey={Object.values(v.state.docs).map((d) => d.title).join("|")} />{onLeave && <button id="leave-meeting" onClick={() => { if (confirm("회의에서 나갈까요?")) onLeave(); }} title="참석자 목록에서 빠지고 입장 화면으로">🚪 회의 나가기</button>}</div>
     </>}>
       <SceneWall w={w} band={band} animate onOpenMinutes={() => setMinutes(true)}
-        live={{ mic, onMic: toggleMic, lang: <LangToggle key={langN} onChange={onLang} />, onUndo: undo, menuOpen: menu, onMenu: () => setMenu(!menu), gesture, onGesture: () => setGesture(!gesture), connected: v.connected, status: <Moai v={v} mic={mic} size={56} word={false} />, onDocTab, typing, onType: () => setTyping(true), onTypeEnd: () => setTyping(false), // hs: gesture 토글 전달
+        live={{ mic, onMic: toggleMic, lang: <LangToggle key={langN} onChange={onLang} />, onUndo: setAskUndo, menuOpen: menu, onMenu: () => setMenu(!menu), gesture, onGesture: () => setGesture(!gesture), connected: v.connected, status: <Moai v={v} mic={mic} size={56} word={false} />, onDocTab, typing, onType: () => setTyping(true), onTypeEnd: () => setTyping(false), // hs: gesture 토글 전달
           mode, hint: import.meta.env.DEV ? "Ines: line speaks as Ines.  /up /down /1 /2 /t for hands" : undefined,
           // 개발 서버: 'Ines: 줄'은 Ines로, '/2'는 손 신호로(1인 시험, puppets.ts). 운영 빌드는 내 발화만.
           onSay: (text) => { if (import.meta.env.DEV) sayAs(text, me ?? "").catch(() => lost(text)); else if (!send({ kind: "utterance.final", payload: { text } })) lost(text); } }} />

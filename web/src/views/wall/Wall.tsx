@@ -390,9 +390,11 @@ export function Wall({ w, band, animate, onOpenMinutes, live }: { w: WallState; 
                 {live.gesture ? "✋ Gesture on" : "✋ Gesture off"}
               </button>
               {live.onMenu && <button id="wall-menu" className={live.menuOpen ? "on" : ""} onClick={live.onMenu} aria-expanded={!!live.menuOpen} aria-controls="wall-tools" title="문서, 언어, 회의 나가기">☰ 메뉴</button>}
-              <button id="mark" className={live.mic ? "on" : "off"} onClick={live.onMic} title="마이크 (M)">
+              {/* Mal-Mi-Jal: 마이크 켜기 카드가 떠 있으면 같은 버튼이 둘이 되므로 여기는 서버 모드만 보인다 */}
+              {w.cardB.msg.kind === "mic" ? <div id="mark" className="plain">{!live.connected && "Offline"}{live.mode && <em className={live.mode === "LIVE" ? "paid" : ""}>{live.mode}</em>}</div>
+              : <button id="mark" className={live.mic ? "on" : "off"} onClick={live.onMic} title="마이크 (M)">
                 {!live.connected ? "Offline" : live.mic ? <><i />Listening</> : "Mic off"}{live.mode && <em className={live.mode === "LIVE" ? "paid" : ""}>{live.mode}</em>}
-              </button>
+              </button>}
             </>
           : <div id="mark">{w.mark}</div>}
 
