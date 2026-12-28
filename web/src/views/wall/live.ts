@@ -243,7 +243,8 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
     const sum = (cap: number) => mid.reduce((a, [w, min]) => a + Math.max(min, Math.min(w, cap)), 0);
     let cap = Math.max(...mid.map(([w]) => w), 0);
     while (sum(cap) > PAPER - TASK_MAX - first - src && cap > 60) cap -= 2;
-    let srcW = Math.max(SRC_MIN, Math.min(src, PAPER - TASK_MAX - first - sum(cap)));
+    const srcMin = Math.min(src, 144); // 'Owen ↩'가 한 줄에 들어가는 폭. 넓은 문서(기본 WBS)에서 버튼이 이름 아래로 떨어지지 않게. Mal-Mi-Jal
+    let srcW = Math.max(srcMin, Math.min(src, PAPER - TASK_MAX - first - sum(cap)));
     const left = () => PAPER - first - sum(cap) - srcW;
     if (left() < TASK_MIN) srcW = Math.max(SRC_MIN, srcW - (TASK_MIN - left()));
     const task = Math.max(TASK_MIN, Math.min(TASK_MAX, left()));
