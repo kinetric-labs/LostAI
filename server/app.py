@@ -445,6 +445,13 @@ async def health():
             "source": google_source.active(), "seed": get_room().seed_name}
 
 
+@app.get("/api/ai-health")
+async def ai_health_status():
+    """AI 키가 살아 있나: ok | mock | bad_key | limit | down. 화면 안내와 하루 한 번 확인(.github/workflows/ai-health.yml)이 쓴다."""
+    from server.common import ai_health
+    return {"ai": await ai_health.check()}
+
+
 # ---- 배포(Railway 등): 빌드된 화면(web/dist)을 같은 서버가 내보낸다. 개발 때는 Vite(5173)가 프록시하므로 없음.
 # API·WebSocket 라우트가 먼저 잡히고, 나머지 경로만 화면 파일로 간다 (맨 마지막에 둔다).
 if os.path.isdir(_WEB_DIST):
