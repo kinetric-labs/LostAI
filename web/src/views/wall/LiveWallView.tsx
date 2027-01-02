@@ -7,14 +7,14 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRoom } from "../../core/store";
 import { getToken, send } from "../../core/ws";
-import { startStt, sttEnded, sttStatusText } from "../../capture/stt";
+import { defaultLang, startStt, sttEnded, sttStatusText } from "../../capture/stt";
 import { normalizeTranscript, ticketKeys } from "../../capture/normalize";
 import { LangToggle } from "../../components/LangToggle";
 import { useGesture } from "../../capture/gestures/useGesture"; // hs: 제스처 커스텀 훅
 import { changeHeadline } from "../../lib/changeText";
 import { UndoBtn, Wall } from "./Wall";
 import { Moai } from "../brand/Moai";
-import { defaultDocTab, docTabs, lastCloseSeq, lastVoteSeq, liveWall, withMic, canUndo } from "./live";
+import { defaultDocTab, docTabs, lastCloseSeq, lastVoteSeq, liveWall, withHints, withMic, canUndo } from "./live";
 import { FitStage, useFit } from "./FitStage";
 import { sayAs } from "./puppets";
 import { DocLinks } from "../../components/DocLinks";
@@ -207,7 +207,7 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
   }, []);
 
   if (!v.state) return <FitStage><div id="stage"><div className="head" style={{ left: 24 }}>Connecting…</div></div></FitStage>;
-  const w1 = withMic(liveWall(v, me, hideTakeUpTo, closeSeq < hideCloseUpTo ? -1 : hideCloseUpTo, voteLeftSec, docTab), mic);
+  const w1 = withHints(withMic(liveWall(v, me, hideTakeUpTo, closeSeq < hideCloseUpTo ? -1 : hideCloseUpTo, voteLeftSec, docTab), mic), v, defaultLang());
   const w0 = { ...w1, doc: { ...w1.doc, tabs: docTabs(v, docTab, tabSeen) } };
   const isClosed = w0.cardB.take === "navy end";
   const qKey = w0.cardA ? `${w0.cardA.q} ${w0.cardA.title}` : "";

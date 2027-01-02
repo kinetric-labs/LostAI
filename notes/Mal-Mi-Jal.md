@@ -44,7 +44,9 @@
 
 ## 진행 중
 
-- [ ] (Mal-Mi-Jal 요청 12-28) 결정 벽 UX: 마이크 꺼짐 표시, 되돌리기 버튼, 도구 막대 접기 (브랜치 `Mal-Mi-Jal/wall-mic-undo-toolbar`, PR 올림)
+- [ ] (Mal-Mi-Jal 요청 01-02) 첫 사용 안내: 아직 바뀐 게 없으면 지금 문서의 행과 담당자로 만든 말 예시를 인식 언어에 맞춰 보인다 (브랜치 `Mal-Mi-Jal/first-use-hints`, PR은 말하면)
+  - [x] 문서 6개 x 언어 2개에서 넘침 0, 예시 문장을 그대로 넣어 적용됨, `korean_speech_check` 148 (MOCK). 담당 열 이름 쪼개짐(Seoyeo / n)도 고침
+- [ ] (Mal-Mi-Jal 요청 12-28) 결정 벽 UX: 마이크 꺼짐 표시, 되돌리기 버튼, 도구 막대 접기 (브랜치 `Mal-Mi-Jal/wall-mic-undo-toolbar`, #79 머지 01-02, 배포됨)
   - [x] 실제 크롬 클릭 확인 15개, 대본 6개에서 되돌리기 버튼 안 잘림, `korean_speech_check` 143 (새 8개), `moai_wall_check` 57 (MOCK)
   - [x] (Mal-Mi-Jal 요청) 되돌리기 전에 확인창 `UndoDialog`, 마이크 켜고 끄는 곳은 한 번에 하나만. 질문 화면의 `평상시 화면으로` 버튼이 마이크 버튼을 덮던 것도 옮김. 클릭 확인 26개 (MOCK)
   - [x] (Mal-Mi-Jal 요청) 마이크 켜기 / 끄기를 같은 자리 버튼으로, 'undone by 이름' 칩은 'N undone' 하나로 묶고 자세한 내용은 마우스를 올리면. 클릭 확인 30개, `korean_speech_check` 145 (MOCK)
