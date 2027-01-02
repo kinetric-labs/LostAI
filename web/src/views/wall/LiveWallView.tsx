@@ -14,7 +14,6 @@ import { useGesture } from "../../capture/gestures/useGesture"; // hs: 제스처
 import { changeHeadline } from "../../lib/changeText";
 import { UndoBtn, Wall } from "./Wall";
 import { Moai } from "../brand/Moai";
-import { aiHealthText } from "../../lib/agentError";
 import { defaultDocTab, docTabs, lastCloseSeq, lastVoteSeq, liveWall, withMic, canUndo } from "./live";
 import { FitStage, useFit } from "./FitStage";
 import { sayAs } from "./puppets";
@@ -25,6 +24,7 @@ import { NewMeetingDialog } from "../../components/NewMeetingDialog"; // Mal-Mi-
 import { TestSeedPicker } from "../../components/TestSeedPicker";
 import { DemoPlayer } from "../../components/DemoPlayer";
 import { useSceneTransition } from "./sceneTransition";
+import { aiHealthText } from "../../lib/agentError";
 
 /** 벽 + 장면 전환. 글자판 낱말, 전체화면 여부, 질문 카드와 띠 배치가 바뀌면 장면 재생기처럼 카드가 옮겨 가며 바뀐다. */
 function SceneWall(props: Parameters<typeof Wall>[0]) {
