@@ -44,6 +44,13 @@
 
 ## 진행 중
 
+- [ ] (Mal-Mi-Jal 요청 12-28) 결정 벽 UX: 마이크 꺼짐 표시, 되돌리기 버튼, 도구 막대 접기 (브랜치 `Mal-Mi-Jal/wall-mic-undo-toolbar`, PR 올림)
+  - [x] 실제 크롬 클릭 확인 15개, 대본 6개에서 되돌리기 버튼 안 잘림, `korean_speech_check` 143 (새 8개), `moai_wall_check` 57 (MOCK)
+  - [x] (Mal-Mi-Jal 요청) 되돌리기 전에 확인창 `UndoDialog`, 마이크 켜고 끄는 곳은 한 번에 하나만. 질문 화면의 `평상시 화면으로` 버튼이 마이크 버튼을 덮던 것도 옮김. 클릭 확인 26개 (MOCK)
+  - [x] (Mal-Mi-Jal 요청) 마이크 켜기 / 끄기를 같은 자리 버튼으로, 'undone by 이름' 칩은 'N undone' 하나로 묶고 자세한 내용은 마우스를 올리면. 클릭 확인 30개, `korean_speech_check` 145 (MOCK)
+  - [x] 기본 WBS처럼 열이 많은 문서에서도 ↩가 이름 옆 한 줄에 들어가게 출처 열을 조금 넓힘. PR 올림 (12-28), 비교 사진은 `Mal-Mi-Jal/pr-images` 브랜치
+  - [ ] 배포 뒤 기본 WBS 문서에서 되돌리기 → Google 시트까지 확인. AI 키 401 (12-28) → 새 키 기다리는 중
+
 - [ ] (팀 요청 11-28) 팀 도메인 `lostai.kinetriclabs.com`으로 옮기기 + 옛 Railway 주소 리다이렉트 (브랜치 Mal-Mi-Jal/custom-domain, 작업 폴더 `D:\Claude\LostAI-domain` = git worktree)
   - [x] 코드: `server/app.py` `redirect_to_canonical_host` — `CANONICAL_HOST`가 있을 때만, `*.up.railway.app` → https 대표 주소 같은 경로·쿼리로 308, 대표 주소의 http(`X-Forwarded-Proto: http`)도 308, `/health` 제외, 그 밖 주소(localhost·터널)는 그대로
   - [x] 시험 `tests/test_canonical_redirect.py` 12개 → 전체 151 통과 + SIGALRM 19 (기준선 같음). 일부러 넣은 버그 4개(/health도 넘김 → 1 실패, 301 → 5 실패, 대표 주소 말고 다 넘김 → 4 실패, 포트·대소문자 안 맞춤 → 1 실패) 다 잡음

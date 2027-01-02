@@ -79,6 +79,27 @@ function lineIndex(events: MeetingEvent[]): Map<string, { n: number; who: string
   return m;
 }
 
+/** 지금 버튼으로 되돌릴 수 있는 변경인가. 서버(server/ops/changes.py revert)와 같은 규칙: 뒤에 같은 칸이 또 바뀌었으면 그것부터. Mal-Mi-Jal */
+export function canUndo(v: RoomView, ch?: Change | null): boolean {
+  return !!ch && (ch.status === "applied" || ch.status === "approved")
+    && ch.targets.every((a) => { const by = v.state?.provenance[a]; return !by || by === ch.change_id; });
+}
+
+/** 되돌리기 버튼 설명. 말 한마디로 여러 곳이 바뀌었으면 함께 되돌아간다고 알린다. Mal-Mi-Jal */
+const undoTip = (ch: Change) => (ch.diff.length > 1 ? `이 변경 되돌리기 (함께 바뀐 ${ch.diff.length}곳 모두)` : "이 변경 되돌리기");
+
+/** 평소 카드의 같은 자리에 마이크 켜기 / 끄기 버튼을 두고, 꺼져 있으면 '듣는 중' 대신 꺼져 있다고 알린다. 다른 카드(질문, 답변, 표결)는 그대로 둔다. Mal-Mi-Jal */
+export function withMic(w: WallState, mic: boolean): WallState {
+  const off = w.cardB.flap === "LISTENING"; // 평소 카드인가
+  if (mic) return off ? { ...w, cardB: { ...w.cardB, msg: { kind: "mic", on: true, sub: ["말하면 바로 기록돼요."] } } } : w;
+  return {
+    ...w,
+    now: w.now === "listening" ? "mic off" : w.now,
+    idle: w.idle && off ? [w.idle[0], `Edits go to ${w.doc.title}.`] : w.idle,
+    cardB: off ? { ...w.cardB, flap: "MIC OFF", msg: { kind: "mic", on: false, sub: ["켜야 내 말이 기록돼요."] } } : w.cardB,
+  };
+}
+
 /** 가장 최근 표결 이벤트(vote.opened, vote.closed)의 seq. 전체화면 표결 화면(카운트다운, 결과)은 이 이벤트에서 나온다. */
 export function lastVoteSeq(v: RoomView): number {
   return [...v.events].reverse().find((e) => e.type === "vote.opened" || e.type === "vote.closed")?.seq ?? -1;
@@ -110,6 +131,7 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
   const s = v.state;
   const lines = lineIndex(v.events);
   const L = (ch?: Change | null) => (ch?.utt_id && lines.get(ch.utt_id) ? `L${lines.get(ch.utt_id)!.n}` : "");
+  const srcChip = (ch: Change): Chip => ({ t: `${ch.requested_by}${L(ch) ? " " + L(ch) : ""}`, r: L(ch) || undefined, undo: canUndo(v, ch) ? ch.change_id : undefined, undoTip: undoTip(ch) });
   const changes = Object.values(v.changes);
   const applied = changes.filter((c) => c.status === "applied" || c.status === "approved");
   const reverted = changes.filter((c) => c.status === "reverted");
@@ -146,13 +168,14 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
         if (!(anchor === `${sheetKey}/${r.row_id}` || anchor.startsWith(`${sheetKey}/${r.row_id}/`)) || seen.has(cid)) continue;
         seen.add(cid);
         const ch = v.changes[cid];
-        if (ch) row.src.push({ t: `${ch.requested_by}${L(ch) ? " " + L(ch) : ""}`, r: L(ch) || undefined });
+        if (ch) row.src.push(srcChip(ch));
       }
-      // 되돌린 변경이 이 행에 닿았으면 표시
-      for (const ch of reverted) if (ch.targets.some((a) => a.startsWith(`${sheetKey}/${r.row_id}`))) {
+      // 되돌린 변경이 이 행에 닿았으면 표시. 여러 번이어도 'N undone' 하나로 묶고, 누가 되돌렸는지는 마우스를 올리면 보인다(Mal-Mi-Jal)
+      const gone = reverted.filter((ch) => ch.targets.some((a) => a === `${sheetKey}/${r.row_id}` || a.startsWith(`${sheetKey}/${r.row_id}/`)));
+      if (gone.length) row.src.push({ t: `${gone.length} undone`, cls: "undo", tip: gone.map((ch) => {
         const by = ch.approvals.find((a) => a.action === "revert")?.by;
-        row.src.push({ t: `undone${by ? " by " + by : ""}`, cls: "undo" });
-      }
+        return `${changeHeadline(ch, s)}${by ? ` (${by} 되돌림)` : ""}`;
+      }).join("\n") });
       // 방금 고친 칸: 노랑 + 옛 값 줄긋기
       if (fresh) for (const d of fresh.diff) {
         if (d.kind === "row" && d.anchor === `${sheetKey}/${r.row_id}` && d.before === null) { row.newrow = true; row.rowfresh = true; }
@@ -196,7 +219,7 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
         const blank = { v: "" };
         const row: DocRow = { w: (sec.binding && KIND[sec.binding]) || sec.heading, t: it.text, o: { v: str(it.meta?.owner) }, s: blank, e: blank, d: blank, st: blank, src: [], fresh: {}, memo: null };
         const ch = cid ? v.changes[cid] : undefined;
-        if (ch) row.src.push({ t: `${ch.requested_by}${L(ch) ? " " + L(ch) : ""}`, r: L(ch) || undefined });
+        if (ch) row.src.push(srcChip(ch));
         for (const d of fresh?.diff ?? []) if (d.anchor === anchor) { if (d.before === null) row.newrow = true; row.rowfresh = true; }
         out.push(row);
       }
@@ -205,30 +228,34 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
   };
 
   // ep: 열 폭은 글자에 맞춘다(28px 글꼴에서 한글 같은 넓은 글자 약 28px, 나머지 약 16px, 좌우 여백 16px). 상한을 넘는 글자는 칸 안에서 줄을 바꾼다(wall.css).
-  const textPx = (t: string) => [...t].reduce((a, c) => a + (/[ᄀ-ᇿ⺀-鿿가-힯＀-￯]/.test(c) ? 28 : 16), 0) + 16;
+  // 날짜처럼 숫자로만 된 긴 값은 한 글자 약 15px(실측 14.5px). Mal-Mi-Jal
+  const textPx = (t: string) => (/^[\d./:-]{8,}$/.test(t) ? t.length * 15 : [...t].reduce((a, c) => a + (/[ᄀ-ᇿ⺀-鿿가-힯＀-￯]/.test(c) ? 28 : 16), 0)) + 16;
   const fitPx = (texts: string[], min: number, max: number) => Math.min(max, Math.max(min, ...texts.map(textPx)));
   const fit = (texts: string[], min: number, max: number) => `${fitPx(texts, min, max)}px`;
-  const LIMIT: Record<"o" | "s" | "e" | "d" | "st", [number, number]> = { o: [120, 220], s: [90, 190], e: [90, 190], d: [70, 120], st: [130, 240] };
+  const LIMIT: Record<"o" | "s" | "e" | "d" | "st", [number, number]> = { o: [120, 220], s: [90, 190], e: [90, 190], d: [100, 120], st: [130, 240] };
   // 날짜, 기간 같은 짧은 값은 끊으면 읽기 어렵다(2026- / 11-20) → 이 열들은 글자 폭 그대로를 최소 폭으로 지키고, 줄 바꿈은 글이 긴 열(작업, 담당, 상태)이 맡는다.
   const NO_WRAP = new Set(["s", "e", "d"]);
   // 종이 안쪽 폭 1174px(1222 - 좌우 24). 모든 열의 합이 이 폭을 넘지 않게 나눈다(넘으면 오른쪽 열이 종이 밖에서 잘린다).
   // 1) 항목 열에 360px를 남기고, 가운데 열이 넘치면 가장 넓은 열부터 같은 상한까지 깎되 열마다 제 최소 폭 아래로는 깎지 않는다.
-  // 2) 그래도 모자라면 출처 열을 SRC_MIN까지, 다음으로 항목 열을 240px까지 줄인다. 깎인 열의 글은 칸 안에서 줄을 바꾼다.
-  const SRC_MIN = 120, TASK_MAX = 360, TASK_MIN = 240, PAPER = 1174;
+  // 2) 그래도 모자라면 출처 열을 SRC_MIN까지, 다음으로 항목 열을 210px까지 줄인다. 깎인 열의 글은 칸 안에서 줄을 바꾼다.
+  const SRC_MIN = 120, TASK_MAX = 360, TASK_MIN = 210, PAPER = 1174 - 14; // 14 = 스크롤 막대. 안 빼면 행이 많은 문서에서 출처 칸(되돌리기 버튼)이 잘린다. Mal-Mi-Jal
   const gridOf = (first: number, mid: [number, number][], src: number) => {
     const sum = (cap: number) => mid.reduce((a, [w, min]) => a + Math.max(min, Math.min(w, cap)), 0);
     let cap = Math.max(...mid.map(([w]) => w), 0);
     while (sum(cap) > PAPER - TASK_MAX - first - src && cap > 60) cap -= 2;
-    let srcW = Math.max(SRC_MIN, Math.min(src, PAPER - TASK_MAX - first - sum(cap)));
+    const srcMin = Math.min(src, 144); // 'Owen ↩'가 한 줄에 들어가는 폭. 넓은 문서(기본 WBS)에서 버튼이 이름 아래로 떨어지지 않게. Mal-Mi-Jal
+    let srcW = Math.max(srcMin, Math.min(src, PAPER - TASK_MAX - first - sum(cap)));
     const left = () => PAPER - first - sum(cap) - srcW;
     if (left() < TASK_MIN) srcW = Math.max(SRC_MIN, srcW - (TASK_MIN - left()));
     const task = Math.max(TASK_MIN, Math.min(TASK_MAX, left()));
     return [`${first}px`, `minmax(${task}px, 1fr)`, ...mid.map(([w, min]) => `${Math.max(min, Math.min(w, cap))}px`), `${srcW}px`].join(" ");
   };
   // 출처 열 폭: 칩이 둘 이상인 행은 높은 행(96px)이라 칩이 두 줄까지 들어간다. 가장 긴 칩과 칩 폭 합의 절반 중 큰 쪽(칸 왼쪽 여백 8px).
+  const UNDO_PX = 48; // 칩 안 되돌리기 버튼 (wall.css .undobtn)
   const srcFit = (rs: DocRow[]) => Math.min(300, Math.max(SRC_MIN, ...rs.map((r) => {
-    const ws = r.src.map((c) => textPx(c.t));
-    return Math.max(0, ...ws, Math.ceil((ws.reduce((a, w) => a + w + 6, 0)) / 2)) + 8;
+    const ws = r.src.filter((c) => c.cls !== "undo").map((c) => textPx(c.t) + (c.undo ? UNDO_PX : 0));
+    const gone = r.src.some((c) => c.cls === "undo") ? 112 : 0; // 작은 글씨 'N undone'. 칩이 하나면 그 옆에 나란히
+    return Math.max(gone, ...ws.map((w) => w + (ws.length === 1 ? gone : 0)), Math.ceil((ws.reduce((a, w) => a + w + 6, 0)) / 2)) + 8;
   })));
 
   let docTitle = sheet?.title ?? "Doc", docSub = "", docCols = cols ? KEYS.map((k) => cols[k] ?? HEAD[k]) : undefined;
@@ -238,7 +265,7 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
     // 보드 아래: 노트 문서마다 이번 회의에서 고친 항목
     if (s) for (const [nk, nd] of Object.entries(s.docs)) if (nd.kind === "doc") docRows = [...docRows, ...noteRows(nk, nd as Doc, true)];
     const colText = (k: (typeof KEYS)[number]) => [cols[k] ?? HEAD[k], ...docRows.map((r) => (k === "w" ? r.w : str((r[k as CellKey] as CellVal).v)))];
-    const mid = (["o", "s", "e", "d", "st"] as const).filter((k) => cols[k]).map((k): [number, number] => { const w = fitPx(colText(k), ...LIMIT[k]); return [w, NO_WRAP.has(k) ? w : LIMIT[k][0]]; });
+    const mid = (["o", "s", "e", "d", "st"] as const).filter((k) => cols[k]).map((k): [number, number] => { const w = fitPx(colText(k), ...LIMIT[k]); return [w, k === "d" ? fitPx(docRows.map((r) => r.d.v), ...LIMIT.d) : NO_WRAP.has(k) ? w : LIMIT[k][0]]; }); // 기간 열은 값만 지키고 긴 열 이름은 줄을 바꾼다
     docGrid = gridOf(fitPx(colText("w"), 64, 200), mid, srcFit(docRows));
   } else if (notesEntry) {
     const [nk, nd] = notesEntry;
@@ -251,7 +278,7 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
 
   const lastLine = fresh ? L(fresh) : "";
   const note: Rich = fresh
-    ? [`Last: ${lastLine ? lastLine + " " : ""}${changeHeadline(fresh, s)}`]
+    ? [`Last: ${lastLine ? lastLine + " " : ""}${fresh.status === "reverted" ? "undone: " : ""}${changeHeadline(fresh, s)}`]
     : ["Each edit shows who said it and the line."];
 
   // ---------------------------------------------------------------- 질문 카드(열린 conflict)
@@ -406,7 +433,7 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
     progText: total ? undefined : "No questions yet",
     now: q ? `${qOf(q)} of ${total}` : "listening",
     doc: {
-      title: docTitle, subtitle: docSub, edits: applied.length + reverted.length, undone: reverted.length, note,
+      title: docTitle, subtitle: docSub, edits: applied.length + reverted.length, undone: reverted.length, note, noteUndo: canUndo(v, fresh) ? fresh!.change_id : undefined, noteUndoTip: fresh && undoTip(fresh),
       cols: docCols, hide: docHide, grid: docGrid, rows: docRows,
     },
     cardA,

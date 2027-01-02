@@ -1,4 +1,5 @@
-// 한국어 말 처리 확인: 회의 끝 말(lib/meetingEnd), 티켓 번호 보정(capture/normalize), 되돌리기 뒤 화면 상태(core/reducer).
+// 한국어 말 처리 확인: 회의 끝 말(lib/meetingEnd), 티켓 번호 보정(capture/normalize), 되돌리기 뒤 화면 상태(core/reducer),
+// 마이크 꺼짐 카드와 되돌리기 버튼(views/wall/live).
 // web/ 에서:
 //   node_modules/.bin/esbuild scripts/korean_speech_check.ts --bundle --platform=node --format=cjs --outfile=/tmp/k.cjs && node /tmp/k.cjs
 // author: Mal-Mi-Jal
@@ -6,6 +7,7 @@ import { isMeetingEnd } from "../src/lib/meetingEnd";
 import { normalizeTranscript, ticketKeys } from "../src/capture/normalize";
 import { agentErrorText } from "../src/lib/agentError";
 import { initialView, reduceMessage } from "../src/core/reducer";
+import { canUndo, liveWall, withMic } from "../src/views/wall/live";
 
 let fail = 0, n = 0;
 const check = (label: string, got: unknown, want: unknown) => { n++; if (got !== want) { fail++; console.log(`FAIL ${label}: got ${got}, want ${want}`); } };
@@ -51,6 +53,31 @@ for (const m of [ev("change.applied", ch("c1", 1, 1, 2, "applied")), ev("change.
 check("칸 출처", v.state!.provenance["b/r/n"], "c1");
 v = reduceMessage(v, ev("change.reverted", ch("c1", 1, 1, 2, "reverted")) as any);
 check("모두 되돌리면 출처 없음", v.state!.provenance["b/r/n"], undefined);
+
+// 마이크 꺼짐 카드, 되돌리기 버튼, 같은 안내가 또 왔을 때
+{
+  const row = (id: string) => ({ row_id: id, cells: { 번호: id, 제목: "일", 담당: "B" } });
+  const ch = (id: string, target: string, status = "applied") => ({ change_id: id, utt_id: null, status, requested_by: "Ines", targets: [target], ops: [], approvals: [], applied_ts: 1,
+    diff: [{ anchor: target, kind: "cell", before: "A", after: "B" }] });
+  const a = "b/r1/담당", z = "b/r2/담당";
+  const v: any = { ...initialView, connected: true,
+    state: { docs: { b: { kind: "sheet", title: "보드", columns: ["번호", "제목", "담당"], rows: [row("r1"), row("r2")] } }, conflicts: [], tickets: [], provenance: { [a]: "c2", [z]: "c3" } },
+    changes: { c1: ch("c1", a), c2: ch("c2", a), c3: ch("c3", z), c4: ch("c4", z, "reverted") } };
+  check("뒤에 또 바뀐 칸은 되돌리기 버튼 없음", canUndo(v, v.changes.c1), false);
+  check("가장 최근 변경은 되돌리기 버튼 있음", canUndo(v, v.changes.c2), true);
+  check("이미 되돌린 변경은 버튼 없음", canUndo(v, v.changes.c4), false);
+  const w = liveWall(v);
+  check("행마다 버튼 하나씩", w.doc.rows.map((r) => r.src.map((c) => c.undo ?? "-").join()).join("|"), "c2|c3,-");
+  check("마이크 켬 = LISTENING", withMic(w, true).cardB.flap, "LISTENING");
+  check("켜짐, 꺼짐 모두 같은 카드에 마이크 버튼", [true, false].map((on) => { const m = withMic(w, on).cardB.msg; return m.kind === "mic" && m.on === on; }).join(), "true,true");
+  const many = liveWall({ ...v, changes: { ...v.changes, c5: ch("c5", z, "reverted") } }).doc.rows[1].src;
+  check("되돌린 표시는 몇 번이든 하나로", many.filter((c) => c.cls === "undo").map((c) => c.t).join(), "2 undone");
+  check("마이크 끔 = MIC OFF", `${withMic(w, false).cardB.flap} ${withMic(w, false).now}`, "MIC OFF mic off");
+  const paused = withMic(liveWall({ ...v, paused: true }), false);
+  check("다른 카드는 마이크가 꺼져도 그대로", paused.cardB.flap, "PAUSED");
+  const once = reduceMessage(v, { kind: "notice", text: "x" } as any), twice = reduceMessage(once, { kind: "notice", text: "x" } as any);
+  check("같은 안내가 또 오면 다시 보인다", twice.noticeSeq !== once.noticeSeq, true);
+}
 
 console.log(fail ? `${fail} of ${n} failed` : `ok: ${n} checks`);
 process.exit(fail ? 1 : 0);
