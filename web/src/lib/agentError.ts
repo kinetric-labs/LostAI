@@ -11,3 +11,10 @@ export function agentErrorText(error: string): { title: string; next: string } {
   if (/^[가-힣]/.test(error)) return { title: "처리하지 못했어요", next: error }; // 서버가 사람에게 쓴 문장 ("되돌릴 변경이 없어요")
   return { title: "처리하지 못했어요", next: "다시 말해 주세요. 계속 안 되면 서버 로그를 확인해 주세요." };
 }
+
+/** 회의에 들어왔을 때 서버의 AI 상태(GET /api/ai-health) 안내. 말해 보기 전에 알린다. 정상, MOCK, 잠깐 붐빔이면 없음. */
+export function aiHealthText(ai: unknown): string {
+  if (ai === "bad_key") return "AI 키가 만료돼 지금은 말해도 문서가 바뀌지 않아요. 서버의 AI 키를 확인해 주세요.";
+  if (ai === "limit") return "AI 사용 한도를 다 써서 지금은 말해도 문서가 바뀌지 않아요.";
+  return "";
+}

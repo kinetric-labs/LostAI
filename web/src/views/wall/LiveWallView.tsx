@@ -14,6 +14,7 @@ import { useGesture } from "../../capture/gestures/useGesture"; // hs: 제스처
 import { changeHeadline } from "../../lib/changeText";
 import { UndoBtn, Wall } from "./Wall";
 import { Moai } from "../brand/Moai";
+import { aiHealthText } from "../../lib/agentError";
 import { defaultDocTab, docTabs, lastCloseSeq, lastVoteSeq, liveWall, withMic, canUndo } from "./live";
 import { FitStage, useFit } from "./FitStage";
 import { sayAs } from "./puppets";
@@ -93,6 +94,9 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
   // ep: 서버 모드(MOCK, LIVE)를 벽 표지에 보인다. LIVE면 한 줄마다 모델 비용이 든다.
   const [mode, setMode] = useState<string>();
   useEffect(() => { fetch("/api/stats").then((r) => r.json()).then((h) => setMode(h.mode)).catch(() => {}); }, [v.connected]);
+  // Mal-Mi-Jal: AI 키가 죽어 있으면 말하기 전에 알린다 (키를 고치면 서버가 다시 떠서 다시 연결될 때 사라진다)
+  const [aiDown, setAiDown] = useState("");
+  useEffect(() => { if (v.connected) fetch("/api/ai-health").then((r) => r.json()).then((h) => setAiDown(aiHealthText(h.ai))).catch(() => {}); }, [v.connected]);
   // ep: 전체화면 표결 화면(카운트다운, CONVERGED, SPLIT)은 버튼이나 5초 카운트다운으로 평상시 화면으로 돌아간다.
   // 돌아가면 그 시점의 마지막 표결 이벤트까지 숨긴다 → 다음 vote.opened, vote.closed는 다시 전체화면으로 뜬다.
   // 리셋하면 서버 seq가 1부터 다시 시작한다 → 마지막 표결 seq가 숨김 기준보다 작아지면 새 회의이므로 기준을 버린다.
@@ -223,7 +227,7 @@ export function LiveWallView({ me, onLeave }: { me?: string; onLeave?: () => voi
 
   // 안내는 한 상자에 줄줄이 (따로 띄우면 같은 자리에 겹쳐 앞의 것이 안 보인다)
   const notices = [...new Set([newMsg, noticeOn && v.notice, !v.connected && "서버 연결이 끊겼어요. 다시 연결하는 중이에요. 지금 하는 말은 기록되지 않아요.",
-    warn, camErr && (gesture || voteOpen) && `📷 ${camErr}`].filter((t): t is string => !!t))];
+    aiDown, warn, camErr && (gesture || voteOpen) && `📷 ${camErr}`].filter((t): t is string => !!t))];
 
   return (
     <FitStage overlay={<>

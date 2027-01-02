@@ -51,6 +51,10 @@
   - [x] 기본 WBS처럼 열이 많은 문서에서도 ↩가 이름 옆 한 줄에 들어가게 출처 열을 조금 넓힘. PR 올림 (12-28), 비교 사진은 `Mal-Mi-Jal/pr-images` 브랜치
   - [ ] 배포 뒤 기본 WBS 문서에서 되돌리기 → Google 시트까지 확인. AI 키 401 (12-28) → 새 키 기다리는 중
 
+- [ ] (Mal-Mi-Jal 요청 01-02) AI 키 만료 알림: `GET /api/ai-health`(출력 1토큰, 10분 기억) + 회의 화면 안내 + 하루 한 번 확인 `.github/workflows/ai-health.yml`(실패 메일) (브랜치 `Mal-Mi-Jal/ai-health`, PR은 말하면)
+  - [x] `tests/test_ai_health.py` 11개, 전체 251 통과 (Windows에서만 실패하는 2개는 그대로), 잘못된 키로 실제 401 → bad_key 확인
+  - [ ] 머지 뒤: Actions에서 수동 실행 한 번 (GitHub에서 배포 사이트로 접속되는지, 살아 있는 키로 ok가 나오는지)
+
 - [ ] (팀 요청 11-28) 팀 도메인 `lostai.kinetriclabs.com`으로 옮기기 + 옛 Railway 주소 리다이렉트 (브랜치 Mal-Mi-Jal/custom-domain, 작업 폴더 `D:\Claude\LostAI-domain` = git worktree)
   - [x] 코드: `server/app.py` `redirect_to_canonical_host` — `CANONICAL_HOST`가 있을 때만, `*.up.railway.app` → https 대표 주소 같은 경로·쿼리로 308, 대표 주소의 http(`X-Forwarded-Proto: http`)도 308, `/health` 제외, 그 밖 주소(localhost·터널)는 그대로
   - [x] 시험 `tests/test_canonical_redirect.py` 12개 → 전체 151 통과 + SIGALRM 19 (기준선 같음). 일부러 넣은 버그 4개(/health도 넘김 → 1 실패, 301 → 5 실패, 대표 주소 말고 다 넘김 → 4 실패, 포트·대소문자 안 맞춤 → 1 실패) 다 잡음
