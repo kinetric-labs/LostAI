@@ -7,7 +7,7 @@ import { isMeetingEnd } from "../src/lib/meetingEnd";
 import { normalizeTranscript, ticketKeys } from "../src/capture/normalize";
 import { agentErrorText } from "../src/lib/agentError";
 import { initialView, reduceMessage } from "../src/core/reducer";
-import { canUndo, liveWall, withMic } from "../src/views/wall/live";
+import { canUndo, liveWall, withHints, withMic } from "../src/views/wall/live";
 
 let fail = 0, n = 0;
 const check = (label: string, got: unknown, want: unknown) => { n++; if (got !== want) { fail++; console.log(`FAIL ${label}: got ${got}, want ${want}`); } };
@@ -75,6 +75,11 @@ check("모두 되돌리면 출처 없음", v.state!.provenance["b/r/n"], undefin
   check("마이크 끔 = MIC OFF", `${withMic(w, false).cardB.flap} ${withMic(w, false).now}`, "MIC OFF mic off");
   const paused = withMic(liveWall({ ...v, paused: true }), false);
   check("다른 카드는 마이크가 꺼져도 그대로", paused.cardB.flap, "PAUSED");
+  const r2 = (id: string, t: string, o: string) => ({ row_id: id, cells: { 번호: id, 제목: t, 담당: o } });
+  const empty: any = { ...v, changes: {}, state: { ...v.state, provenance: {}, docs: { b: { ...v.state.docs.b, rows: [r2("r1", "결제 화면 개편", "지민"), r2("r2", "로그인 오류", "서연")] } } } };
+  check("첫 안내는 실제 행과 담당자로", withHints(liveWall(empty), empty, "ko-KR").idle?.join("|"), "이렇게 말해 보세요|“로그인 오류 담당을 지민으로 바꿔 줘”|“다음 회의는 금요일에 하기로 결정했어”");
+  check("첫 안내는 인식 언어를 따른다", withHints(liveWall(empty), empty, "en-US").idle?.[1], "“Change the owner of 로그인 오류 to 지민”");
+  check("한 번 바뀌면 첫 안내는 사라진다", withHints(w, v, "ko-KR").idle?.join("|"), w.idle?.join("|"));
   const once = reduceMessage(v, { kind: "notice", text: "x" } as any), twice = reduceMessage(once, { kind: "notice", text: "x" } as any);
   check("같은 안내가 또 오면 다시 보인다", twice.noticeSeq !== once.noticeSeq, true);
 }

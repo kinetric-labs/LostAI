@@ -100,6 +100,30 @@ export function withMic(w: WallState, mic: boolean): WallState {
   };
 }
 
+/** 이름 뒤 '로 / 으로'. 한글은 받침(ㄹ 제외), 로마자는 끝 글자로 어림한다. */
+function ro(name: string): string {
+  const c = name.trim().slice(-1), code = c.charCodeAt(0) - 0xac00;
+  const closed = code >= 0 && code < 11172 ? code % 28 !== 0 && code % 28 !== 8 : /[a-z]/i.test(c) && !/[aeiouyl]/i.test(c);
+  return `${name}${closed ? "으로" : "로"}`;
+}
+
+/** 아직 아무것도 안 바뀐 회의면 빈 질문 칸에 말 예시를 보인다. 예시는 지금 문서의 실제 행과 담당자로, 음성 인식 언어에 맞춰 만든다. Mal-Mi-Jal */
+export function withHints(w: WallState, v: RoomView, lang: string): WallState {
+  if (!w.idle || w.cardA || Object.keys(v.changes).length || v.state?.conflicts.length) return w;
+  const ko = lang.startsWith("ko");
+  const sheet = Object.values(v.state?.docs ?? {}).find((d): d is Sheet => d.kind === "sheet");
+  const cols = sheet && mapColumns(sheet);
+  const say: string[] = [];
+  if (sheet && cols?.t && cols.o) {
+    const rows = sheet.rows.map((r) => ({ t: str(r.cells[cols.t!]).trim(), o: str(r.cells[cols.o!]).trim() })).filter((r) => r.t && r.o);
+    const row = rows.filter((r) => r.t.length >= 4).sort((a, b) => a.t.length - b.t.length)[0]; // 짧은 제목이 칸에도 입에도 맞다
+    const who = row && rows.find((r) => r.o !== row.o && !/[,/&]/.test(r.o))?.o;
+    if (row && who) say.push(ko ? `“${row.t} 담당을 ${ro(who)} 바꿔 줘”` : `“Change the owner of ${row.t} to ${who}”`);
+  }
+  say.push(ko ? "“다음 회의는 금요일에 하기로 결정했어”" : "“We decided to meet again on Friday”");
+  return { ...w, idle: [ko ? "이렇게 말해 보세요" : "Try saying", ...say] };
+}
+
 /** 가장 최근 표결 이벤트(vote.opened, vote.closed)의 seq. 전체화면 표결 화면(카운트다운, 결과)은 이 이벤트에서 나온다. */
 export function lastVoteSeq(v: RoomView): number {
   return [...v.events].reverse().find((e) => e.type === "vote.opened" || e.type === "vote.closed")?.seq ?? -1;
@@ -265,7 +289,7 @@ export function liveWall(v: RoomView, me?: string, hideTakeUpTo = -1, hideCloseU
     // 보드 아래: 노트 문서마다 이번 회의에서 고친 항목
     if (s) for (const [nk, nd] of Object.entries(s.docs)) if (nd.kind === "doc") docRows = [...docRows, ...noteRows(nk, nd as Doc, true)];
     const colText = (k: (typeof KEYS)[number]) => [cols[k] ?? HEAD[k], ...docRows.map((r) => (k === "w" ? r.w : str((r[k as CellKey] as CellVal).v)))];
-    const mid = (["o", "s", "e", "d", "st"] as const).filter((k) => cols[k]).map((k): [number, number] => { const w = fitPx(colText(k), ...LIMIT[k]); return [w, k === "d" ? fitPx(docRows.map((r) => r.d.v), ...LIMIT.d) : NO_WRAP.has(k) ? w : LIMIT[k][0]]; }); // 기간 열은 값만 지키고 긴 열 이름은 줄을 바꾼다
+    const mid = (["o", "s", "e", "d", "st"] as const).filter((k) => cols[k]).map((k): [number, number] => { const w = fitPx(colText(k), ...LIMIT[k]); return [w, k === "d" ? fitPx(docRows.map((r) => r.d.v), ...LIMIT.d) : NO_WRAP.has(k) ? w : k === "o" ? fitPx(docRows.flatMap((r) => r.o.v.split(/\s+/)), LIMIT.o[0], 160) : LIMIT[k][0]]; }); // 기간 열은 값만 지키고 긴 열 이름은 줄을 바꾼다. 담당 열은 이름 한 낱말이 쪼개지지 않게(Seoyeo / n)
     docGrid = gridOf(fitPx(colText("w"), 64, 200), mid, srcFit(docRows));
   } else if (notesEntry) {
     const [nk, nd] = notesEntry;
